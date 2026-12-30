@@ -120,7 +120,7 @@
     <div id="menu-screen">
         <div class="menu-box">
             <h1>🍻 派對骰子中心</h1>
-            <div id="app-version" style="opacity:.65;font-size:.85rem;margin-top:-6px;">版本 v20261230-party3（18D＋派對小遊戲合併版）</div>
+            <div id="app-version" style="opacity:.65;font-size:.85rem;margin-top:-6px;">版本 v20261230-party4（18D＋派對小遊戲合併版）</div>
             
             <div class="setting-group">
                 <label>選擇遊戲模式：</label>
@@ -265,8 +265,73 @@ function lotsDraw(){ // 先讀畫面上最新輸入，避免沒按到 onchange �
  partyShow(head+'\n'+lotsStatusText(),true,{lots:lotsState});
  lotsRender();}
 
+
+// ===== 🎡 幸運轉盤（視覺圓盤＋指針＋長壓放開＋連線同步）=====
+let wheelNames=[],wheelAngle=0,wheelVel=0,wheelRaf=null,wheelHolding=false,wheelPressAt=0,wheelSpinning=false;
+try{const v=JSON.parse(localStorage.getItem('partyDice_wheelNames'));if(Array.isArray(v))wheelNames=v.filter(Boolean)}catch(e){}
+const WHEEL_COLORS=['#e74c3c','#f39c12','#f1c40f','#2ecc71','#1abc9c','#3498db','#9b59b6','#e84393','#fd79a8','#00b894','#6c5ce7','#d63031'];
+function wheelGetNames(){const ta=document.getElementById('wheel-names');
+ if(ta){const n=[...new Set(ta.value.split('\n').map(x=>x.trim()).filter(Boolean))];if(n.length){wheelNames=n;try{localStorage.setItem('partyDice_wheelNames',JSON.stringify(n))}catch(e){}}}
+ if(!wheelNames.length)wheelNames=partyNames();return wheelNames}
+function wheelDraw(){const c=document.getElementById('wheel-canvas');if(!c)return;const ctx=c.getContext('2d');
+ const names=wheelNames.length?wheelNames:partyNames();const n=Math.max(1,names.length);
+ const W=c.width,cx=W/2,cy=W/2,R=W/2-6,seg=Math.PI*2/n;
+ ctx.clearRect(0,0,W,W);
+ for(let i=0;i<n;i++){const a0=wheelAngle+i*seg-Math.PI/2,a1=a0+seg;
+  ctx.beginPath();ctx.moveTo(cx,cy);ctx.arc(cx,cy,R,a0,a1);ctx.closePath();
+  ctx.fillStyle=WHEEL_COLORS[i%WHEEL_COLORS.length];ctx.fill();
+  ctx.lineWidth=3;ctx.strokeStyle='#fff';ctx.stroke();
+  ctx.save();ctx.translate(cx,cy);ctx.rotate(a0+seg/2);
+  ctx.textAlign='right';ctx.fillStyle='#fff';ctx.font='bold '+Math.max(22,Math.min(40,300/n))+'px sans-serif';
+  ctx.shadowColor='rgba(0,0,0,.6)';ctx.shadowBlur=4;
+  ctx.fillText(String(names[i]).slice(0,8),R-16,10);ctx.restore()}
+ ctx.beginPath();ctx.arc(cx,cy,42,0,Math.PI*2);ctx.fillStyle='#2c3e50';ctx.fill();ctx.lineWidth=4;ctx.strokeStyle='#fff';ctx.stroke();
+ ctx.fillStyle='#f1c40f';ctx.font='bold 30px sans-serif';ctx.textAlign='center';ctx.fillText('🎡',cx,cy+11);}
+function wheelRender(){const ex=document.getElementById('party-extra');if(!ex)return;
+ if(!wheelNames.length)wheelNames=partyNames();
+ ex.innerHTML='<div style="position:relative;width:min(82vw,340px);margin:4px auto 10px">'
+ +'<div style="position:absolute;top:-4px;left:50%;transform:translateX(-50%);z-index:2;font-size:2rem;line-height:1;filter:drop-shadow(0 2px 3px rgba(0,0,0,.7))">🔻</div>'
+ +'<canvas id="wheel-canvas" width="640" height="640" style="width:100%;height:auto;display:block;border-radius:50%;box-shadow:0 8px 24px rgba(0,0,0,.6)"></canvas></div>'
+ +'<div style="font-size:.9rem;opacity:.85;margin-bottom:6px">👥 轉盤名字（一行一個，可改；連線房會自動帶入成員）</div>'
+ +'<textarea id="wheel-names" rows="3" style="width:100%;box-sizing:border-box;padding:10px;border-radius:10px;border:1px solid #7f8c8d;background:#34495e;color:#fff;font-size:1rem;margin-bottom:8px">'
+ +wheelNames.join('\n').replace(/&/g,'&amp;').replace(/</g,'&lt;')+'</textarea>'
+ +'<button id="wheel-from-room" style="width:100%;padding:11px;border:0;border-radius:10px;background:#3498db;color:#fff;font-weight:bold;margin-bottom:10px">👥 帶入房間成員</button>'
+ +'<div style="font-size:.9rem;opacity:.85;margin-bottom:10px">👆 長壓下面綠色「開始」越久轉越快，放開慢慢停；輕點直接轉。</div>';
+ wheelDraw();
+ document.getElementById('wheel-names').onchange=()=>{wheelGetNames();wheelDraw()};
+ document.getElementById('wheel-from-room').onclick=()=>{wheelNames=partyNames();try{localStorage.setItem('partyDice_wheelNames',JSON.stringify(wheelNames))}catch(e){}wheelRender()};}
+function wheelWinnerIndex(){const n=Math.max(1,wheelNames.length),seg=Math.PI*2/n;
+ let a=(-wheelAngle)%(Math.PI*2);if(a<0)a+=Math.PI*2;return Math.floor(a/seg)%n}
+function wheelFinish(){wheelSpinning=false;wheelVel=0;cancelAnimationFrame(wheelRaf);
+ const names=wheelNames,winner=names[wheelWinnerIndex()],punish=pick(partyList('punish'));
+ if(navigator.vibrate)navigator.vibrate([60,40,120]);
+ partyShow('🎡 抽中：'+winner+'\n懲罰：'+punish,true,{wheel:{names:names,winner:winner,punish:punish,angle:wheelAngle}});}
+function wheelLoop(){if(wheelHolding){wheelVel=Math.min(wheelVel+0.012,0.55)}
+ else{wheelVel*=0.985}
+ wheelAngle+=wheelVel;wheelDraw();
+ if(!wheelHolding&&wheelVel<0.002){wheelFinish();return}
+ wheelRaf=requestAnimationFrame(wheelLoop)}
+function wheelStartHold(){if(wheelSpinning)return;const names=wheelGetNames();wheelDraw();
+ if(names.length<2){alert('轉盤至少要 2 個名字，先在上面輸入（一行一個）或開房間帶入成員');return}
+ wheelSpinning=true;wheelHolding=true;wheelPressAt=Date.now();wheelVel=Math.max(wheelVel,0.08);
+ document.getElementById('party-result').textContent='🎡 轉盤加速中…放開就慢慢停！';
+ cancelAnimationFrame(wheelRaf);wheelRaf=requestAnimationFrame(wheelLoop)}
+function wheelRelease(){if(!wheelSpinning||!wheelHolding)return;wheelHolding=false;
+ if(Date.now()-wheelPressAt<220)wheelVel=Math.max(wheelVel,0.32+Math.random()*0.15); // 輕點：給足速度
+ document.getElementById('party-result').textContent='🎡 減速中…誰會被指針指到？';}
+function wheelRemote(w){if(!w)return;wheelNames=(w.names&&w.names.length)?w.names:partyNames();wheelRender();
+ // 同步動畫：快速轉到傳來的停止角度（以名字對齊，避免各機順序不同）
+ const idx=Math.max(0,wheelNames.indexOf(w.winner)),n=wheelNames.length,seg=Math.PI*2/n;
+ const target=-(idx+0.5)*seg;let start=wheelAngle%(Math.PI*2);
+ let end=target;while(end<start+Math.PI*6)end+=Math.PI*2;
+ const t0=performance.now(),dur=2600;
+ cancelAnimationFrame(wheelRaf);
+ const step=t=>{const k=Math.min(1,(t-t0)/dur),e=1-Math.pow(1-k,3);
+  wheelAngle=start+(end-start)*e;wheelDraw();
+  if(k<1)wheelRaf=requestAnimationFrame(step)};wheelRaf=requestAnimationFrame(step);}
+
 const PARTY_GAMES=[
-['wheel','🎡 幸運轉盤','抽到誰，誰接受任務！',()=>{const w=pick(partyNames());return '🎡 抽中：'+w+'\n懲罰：'+pick(partyList('punish'))}],
+['wheel','🎡 幸運轉盤','長壓「開始」加速，放開減速停下；抽到誰，誰接受任務！',null],
 ['truthdare','💬 真心話大冒險','隨機抽真心話或大冒險',()=>Math.random()<.5?'💬 真心話：'+pick(partyList('truth')):'🔥 大冒險：'+pick(partyList('dare'))],
 ['lots','🎟️ 抽籤','設定人數／號碼範圍或名字再抽',null],
 ['rps','✊ 猜拳','跟手機猜拳，輸的人喝！',()=>{const h=pick(['✊石頭','✌️剪刀','🖐️布']);return '手機出：'+h+'\n你出什麼？贏了沒？'}],
@@ -283,11 +348,15 @@ let partyCurrent=null;
 function partyOpen(g){partyCurrent=g;document.getElementById('party-panel').style.display='block';document.getElementById('party-title').textContent=g[1];document.getElementById('party-desc').textContent=g[2];document.getElementById('party-result').textContent='準備好了嗎？';document.getElementById('party-extra').innerHTML='';
  if(g[0]==='bomb'){partyBomb=1+Math.floor(Math.random()*100);partyBombRange=[1,100];document.getElementById('party-extra').innerHTML='<input id="bomb-guess" type="number" min="1" max="100" placeholder="猜1-100" style="width:100%;box-sizing:border-box;padding:12px;border-radius:10px;margin-bottom:8px">';document.getElementById('party-result').textContent='範圍 1 – 100，開始猜！'}
  if(g[0]==='blackjack'){window._bj=[];document.getElementById('party-result').textContent='按開始抽第一張'}
+ if(g[0]==='wheel'){wheelRender();document.getElementById('party-result').textContent='長壓「開始」轉盤，放開停下！'}
  if(g[0]==='lots'){lotsRender();document.getElementById('party-result').textContent='設定好按下面「開始」抽籤'}
  document.getElementById('party-panel').scrollIntoView({behavior:'smooth',block:'center'})}
 function partyShow(txt,sync=true,extra){document.getElementById('party-result').innerText=txt;if(sync&&typeof syncSend==='function')syncSend({game:'party',party:partyCurrent?partyCurrent[0]:'',text:txt,...(extra||{})})}
-function partyRemote(m){const g=PARTY_GAMES.find(x=>x[0]===m.party);if(g)partyOpen(g);if(m.party==='lots'&&m.lots){lotsState={...lotsState,...m.lots};lotsSave();lotsRender()}document.getElementById('party-result').innerText=m.text||'';syncToast('🎉 '+m.name+' 玩了 '+(g?g[1]:'派對玩法'))}
-document.getElementById('party-go').onclick=()=>{if(!partyCurrent)return;const id=partyCurrent[0];
+function partyRemote(m){const g=PARTY_GAMES.find(x=>x[0]===m.party);if(g)partyOpen(g);if(m.party==='lots'&&m.lots){lotsState={...lotsState,...m.lots};lotsSave();lotsRender()}if(m.party==='wheel'&&m.wheel)wheelRemote(m.wheel);document.getElementById('party-result').innerText=m.text||'';syncToast('🎉 '+m.name+' 玩了 '+(g?g[1]:'派對玩法'))}
+const partyGoBtn=document.getElementById('party-go');
+partyGoBtn.addEventListener('pointerdown',e=>{if(partyCurrent&&partyCurrent[0]==='wheel'){e.preventDefault();wheelStartHold()}});
+['pointerup','pointercancel','pointerleave'].forEach(ev=>partyGoBtn.addEventListener(ev,()=>{if(partyCurrent&&partyCurrent[0]==='wheel')wheelRelease()}));
+partyGoBtn.onclick=()=>{if(!partyCurrent)return;const id=partyCurrent[0];if(id==='wheel')return;
  if(id==='lots'){lotsDraw();return}
  if(id==='bomb'){const v=+document.getElementById('bomb-guess').value;if(!v)return alert('輸入數字');if(v===partyBomb){partyShow('💥 BOOM！炸彈就是 '+v+'，猜中爆炸的人喝！');partyBomb=1+Math.floor(Math.random()*100);partyBombRange=[1,100]}else{if(v<partyBomb)partyBombRange[0]=Math.max(partyBombRange[0],v+1);else partyBombRange[1]=Math.min(partyBombRange[1],v-1);partyShow('沒爆！範圍縮小：'+partyBombRange[0]+' – '+partyBombRange[1])}return}
  if(id==='charades'){const topic=pick(partyList('charades'));let t=60;partyShow('🎭 題目：'+topic+'\n⏰ 60秒',false);clearInterval(partyTimer);partyTimer=setInterval(()=>{t--;document.getElementById('party-result').innerText='🎭 題目：'+topic+'\n⏰ '+t+'秒';if(t<=0){clearInterval(partyTimer);partyShow('⏰ 時間到！題目是：'+topic)}},1000);return}
@@ -333,7 +402,7 @@ document.getElementById('party-go').onclick=()=>{if(!partyCurrent)return;const i
         <div class="qr-big" id="qr-overlay-code"></div>
         <div>朋友掃 QR Code 加入同一房（點任意處關閉）</div>
     </div>
-    <div id="signature">蔡肯特製作 · v20261230-party3</div>
+    <div id="signature">蔡肯特製作 · v20261230-party4</div>
 
     <script>
         const THEME = {
@@ -855,7 +924,7 @@ document.getElementById('party-go').onclick=()=>{if(!partyCurrent)return;const i
 
         // ===== 👥 連線同步（MQTT 公共 broker，免註冊；沿用派對小遊戲方式）=====
         const SYNC_BROKER = "wss://broker.emqx.io:8084/mqtt";
-        const APP_VERSION='v20261230-party3';
+        const APP_VERSION='v20261230-party4';
         let syncClient=null, syncRoom="", syncId="p"+Math.random().toString(36).slice(2,10);
         let syncMembers=new Map(), syncSeen=new Set(), syncHeartbeat=null, syncPrune=null;
         let applyingRemote=false, syncJoinedAt=0;
