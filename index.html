@@ -20,7 +20,7 @@
         #canvas-container { width: 100%; flex-grow: 1; position: relative; }
         
         #bottom-ui-container {
-            position: absolute; bottom: 25px; width: 100%;
+            position: absolute; bottom: calc(18px + env(safe-area-inset-bottom)); width: 100%;
             display: flex; flex-direction: column; align-items: center;
             gap: 15px; z-index: 10; pointer-events: none; 
         }
@@ -67,9 +67,9 @@
             display: flex; flex-direction: column; justify-content: flex-start; align-items: center;
         }
         .menu-box {
-            background: rgba(255, 255, 255, 0.1); padding: 30px; border-radius: 15px;
+            background: rgba(255, 255, 255, 0.1); padding: 22px 16px; border-radius: 15px;
             backdrop-filter: blur(10px); border: 1px solid rgba(255,255,255,0.2);
-            text-align: center; width: 85%; max-width: 350px; box-sizing: border-box; flex-shrink: 0; margin: auto 0;
+            text-align: center; width: min(94vw,430px); box-sizing: border-box; flex-shrink: 0; margin: auto 0;
         }
         .menu-box h1 { margin-top: 0; color: #f1c40f; font-size: 1.8rem; }
         .setting-group { margin: 15px 0; text-align: left; }
@@ -94,7 +94,7 @@
         #room-members { margin-top:6px; font-size:.95rem; line-height:1.7; }
         #room-qr { display:none; background:#fff; padding:10px; border-radius:12px; margin:12px auto 0; width:fit-content; }
         /* 房間狀態列只在遊戲畫面顯示（主選單時隱藏，避免蓋住模式/款式選單）；本身不擋點擊，只有 QR 按鈕可點 */
-        #room-bar { position:fixed; top:10px; right:10px; z-index:200; display:none; align-items:center; gap:8px;
+        #room-bar { position:fixed; top:calc(10px + env(safe-area-inset-top)); right:10px; z-index:200; display:none; align-items:center; gap:8px;
             background:rgba(0,0,0,.65); padding:7px 12px; border-radius:20px; font-size:.9rem; pointer-events:none; }
         #room-bar button { padding:6px 12px; font-size:.85rem; background:#f39c12; color:#fff; pointer-events:auto; }
         #sync-toast { position:fixed; top:56px; left:50%; transform:translateX(-50%); z-index:300; display:none;
@@ -104,7 +104,7 @@
         #qr-overlay .qr-big { background:#fff; padding:14px; border-radius:14px; }
         #menu-screen { overflow-y:auto; -webkit-overflow-scrolling:touch; padding:calc(20px + env(safe-area-inset-top)) 0 calc(28px + env(safe-area-inset-bottom)); box-sizing:border-box; }
         #signature { position: fixed; bottom: 10px; right: 15px; color: rgba(255, 255, 255, 0.3); font-size: 0.85rem; letter-spacing: 1.5px; z-index: 1000; pointer-events: none; }
-        #scoreboard { position:fixed; top:10px; left:10px; z-index:200; display:none;
+        #scoreboard { position:fixed; top:calc(10px + env(safe-area-inset-top)); left:10px; z-index:200; display:none;
             background:rgba(0,0,0,.65); padding:8px 14px; border-radius:14px; font-size:.95rem;
             line-height:1.6; pointer-events:none; text-align:left; }
         #result-overlay { position:fixed; inset:0; z-index:500; display:none; background:rgba(0,0,0,.88);
@@ -120,7 +120,7 @@
     <div id="menu-screen">
         <div class="menu-box">
             <h1>🍻 派對骰子中心</h1>
-            <div id="app-version" style="opacity:.65;font-size:.85rem;margin-top:-6px;">版本 v20261230-party4（18D＋派對小遊戲合併版）</div>
+            <div id="app-version" style="opacity:.65;font-size:.85rem;margin-top:-6px;">版本 v20261230-party5（18D＋派對小遊戲合併版）</div>
             
             <div class="setting-group">
                 <label>選擇遊戲模式：</label>
@@ -181,20 +181,26 @@
 <details style="margin-top:10px;text-align:left"><summary>⚙️ 自訂題庫／懲罰（存手機）</summary>
 <select id="party-custom-key" style="width:100%;margin:8px 0;padding:10px;border-radius:10px">
 <option value="truth">真心話</option><option value="dare">大冒險</option><option value="punish">懲罰</option>
-<option value="most">誰最有可能</option><option value="never">我從來沒有</option><option value="charades">比手畫腳</option></select>
+<option value="king">國王指令（{n}代表號碼）</option><option value="most">誰最有可能</option><option value="never">我從來沒有</option><option value="charades">比手畫腳</option></select>
 <textarea id="party-custom" rows="6" style="width:100%;box-sizing:border-box;border-radius:10px;padding:10px" placeholder="一行一題"></textarea>
-<button onclick="partySaveCustom()" style="width:100%;padding:10px;border:0;border-radius:10px;background:#f39c12;color:#fff;font-weight:bold">儲存題庫</button></details>
+<button onclick="partySaveCustom()" style="width:100%;padding:12px;border:0;border-radius:10px;background:#f39c12;color:#fff;font-weight:bold">儲存題庫</button>
+<button onclick="partyResetCustom()" style="width:100%;padding:12px;margin-top:8px;border:0;border-radius:10px;background:#607d8b;color:#fff;font-weight:bold">↩️ 恢復此類預設題庫</button></details>
 </div>
 <script>
 const PARTY_DEFAULTS={
-truth:["最近最糗的一件事？","手機裡最捨不得刪的照片是什麼？","偷偷喜歡過誰？","做過最瘋狂的事？","最怕被別人知道的秘密？"],
-dare:["模仿一種動物叫聲","用屁股寫字","打給朋友說我愛你","跳一段舞30秒","學偶像劇告白"],
-punish:["喝一杯","伏地挺身10下","唱副歌","原地轉10圈","學貓叫10秒"],
-most:["誰最有可能遲到？","誰最有可能中樂透？","誰最有可能睡過頭？","誰最有可能成為網紅？","誰最有可能喝醉先倒？"],
-never:["我從來沒有熬夜到天亮","我從來沒有忘記朋友生日","我從來沒有在KTV睡著","我從來沒有吃過榴槤","我從來沒有迷路"],
-charades:["打籃球","刷牙","開車","釣魚","跳舞","煮泡麵","打電動","游泳"]};
+truth:["最近最糗的一件事？","手機裡最捨不得刪的照片是什麼？","偷偷喜歡過誰？","做過最瘋狂的事？","最怕被別人知道的秘密？","最近一次哭是為什麼？","最想改掉的壞習慣？","初戀是什麼時候？","最丟臉的綽號？","如果中樂透第一件事做什麼？","最討厭的食物？","手機桌布是什麼？","最近搜尋紀錄最怪的是？","最怕什麼動物？","做過最浪漫的事？","最想去的國家？","小時候的夢想？","最常遲到的理由？","一週洗幾次頭？","最想跟誰交換人生一天？"],
+dare:["模仿一種動物叫聲","用屁股寫字","打給朋友說我愛你","跳一段舞30秒","學偶像劇告白","用台語自我介紹","原地轉10圈走直線","學貓叫10秒","模仿在座一個人","唱一首歌副歌","伏地挺身10下","用左手寫名字","學新聞主播播報天氣","跳繩動作30秒","對鏡頭擺三個pose","學嬰兒哭10秒","用鼻子哼一首歌","模仿機器人走路","大聲說我最帥/美三次","跟右邊的人擊掌擁抱"],
+punish:["喝一杯","伏地挺身10下","唱副歌","原地轉10圈","學貓叫10秒","喝半杯","跳一段舞","講一個冷笑話","學狗叫","深蹲15下","用台語唱歌","模仿動物","喝一口加唱歌","原地跳20下","對大家比愛心"],
+king:["{n}號喝一杯","{n}號唱一首歌","{n}號跟國王乾杯","{n}號模仿動物","{n}號伏地挺身10下","{n}號跳舞30秒","{n}號講笑話","{n}號跟左邊的人換位子","{n}號學貓叫","{n}號大聲告白","{n}號喝半杯","{n}號原地轉5圈","{n}號用台語自我介紹","{n}號比愛心拍照","{n}號深蹲10下"],
+most:["誰最有可能遲到？","誰最有可能中樂透？","誰最有可能睡過頭？","誰最有可能成為網紅？","誰最有可能喝醉先倒？","誰最有可能忘記帶錢包？","誰最有可能迷路？","誰最有可能熬夜？","誰最有可能吃最多？","誰最有可能先結婚？","誰最有可能當老闆？","誰最有可能哭點最低？","誰最有可能手機沒電？","誰最有可能遲到還買早餐？","誰最有可能被搭訕？"],
+never:["我從來沒有熬夜到天亮","我從來沒有忘記朋友生日","我從來沒有在KTV睡著","我從來沒有吃過榴槤","我從來沒有迷路","我從來沒有翹課","我從來沒有喝醉斷片","我從來沒有在電影院睡著","我從來沒有忘記帶鑰匙","我從來沒有吃過臭豆腐","我從來沒有搭錯車","我從來沒有在廁所滑手機半小時","我從來沒有假裝沒看到訊息","我從來沒有吃宵夜連續一週","我從來沒有在會議中打瞌睡"],
+charades:["打籃球","刷牙","開車","釣魚","跳舞","煮泡麵","打電動","游泳","騎機車","唱歌","打羽球","洗澡","剪頭髮","釣蝦","打麻將","踢足球","彈吉他","畫畫","跑步","瑜珈","包水餃","烤肉","滑手機","拍照","騎腳踏車","打保齡球","溜冰","爬山","露營","釣魚被魚拉走"]};
 function partyList(k){try{const v=JSON.parse(localStorage.getItem('partyDice_'+k));if(Array.isArray(v)&&v.length)return v}catch(e){}return PARTY_DEFAULTS[k]}
-function partySaveCustom(){const k=document.getElementById('party-custom-key').value;const v=document.getElementById('party-custom').value.split('\n').map(x=>x.trim()).filter(Boolean);if(v.length)localStorage.setItem('partyDice_'+k,JSON.stringify(v));alert('已儲存 '+v.length+' 筆')}
+function partySaveCustom(){const k=document.getElementById('party-custom-key').value;const v=[...new Set(document.getElementById('party-custom').value.split('\n').map(x=>x.trim()).filter(Boolean))];if(!v.length){alert('題庫不能空白，至少輸入一題');return}localStorage.setItem('partyDice_'+k,JSON.stringify(v));document.getElementById('party-custom').value=v.join('\n');alert('已儲存 '+v.length+' 筆（重複已自動去除）')}
+function partyResetCustom(){const k=document.getElementById('party-custom-key').value;if(!confirm('恢復預設題庫？自訂內容會被清掉'))return;localStorage.removeItem('partyDice_'+k);document.getElementById('party-custom').value=PARTY_DEFAULTS[k].join('\n');alert('已恢復預設 '+PARTY_DEFAULTS[k].length+' 筆')}
+const _bags={};
+function pickBag(key,list){if(!list.length)return'';let bag=_bags[key];if(!bag||!bag.length){bag=[...list];for(let i=bag.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[bag[i],bag[j]]=[bag[j],bag[i]]}_bags[key]=bag}return bag.pop()}
+function esc2(t){return String(t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
 document.getElementById('party-custom-key').onchange=e=>{document.getElementById('party-custom').value=partyList(e.target.value).join('\n')};
 document.getElementById('party-custom').value=partyList('truth').join('\n');
 function partyNames(){const n=[...syncMembers.values()].map(v=>v.name).filter(Boolean);return n.length?n:[myName()]}
@@ -303,7 +309,7 @@ function wheelRender(){const ex=document.getElementById('party-extra');if(!ex)re
 function wheelWinnerIndex(){const n=Math.max(1,wheelNames.length),seg=Math.PI*2/n;
  let a=(-wheelAngle)%(Math.PI*2);if(a<0)a+=Math.PI*2;return Math.floor(a/seg)%n}
 function wheelFinish(){wheelSpinning=false;wheelVel=0;cancelAnimationFrame(wheelRaf);
- const names=wheelNames,winner=names[wheelWinnerIndex()],punish=pick(partyList('punish'));
+ const names=wheelNames,winner=names[wheelWinnerIndex()],punish=pickBag('punish',partyList('punish'));
  if(navigator.vibrate)navigator.vibrate([60,40,120]);
  partyShow('🎡 抽中：'+winner+'\n懲罰：'+punish,true,{wheel:{names:names,winner:winner,punish:punish,angle:wheelAngle}});}
 function wheelLoop(){if(wheelHolding){wheelVel=Math.min(wheelVel+0.012,0.55)}
@@ -330,38 +336,189 @@ function wheelRemote(w){if(!w)return;wheelNames=(w.names&&w.names.length)?w.name
   wheelAngle=start+(end-start)*e;wheelDraw();
   if(k<1)wheelRaf=requestAnimationFrame(step)};wheelRaf=requestAnimationFrame(step);}
 
+// ===== 全面優化：各遊戲引擎 =====
+const PBTN='flex:1;padding:14px 6px;border:0;border-radius:12px;color:#fff;font-weight:bold;font-size:1.05rem';
+function pExtra(html){document.getElementById('party-extra').innerHTML=html}
+// 真心話大冒險
+function tdRender(){pExtra('<div style="display:flex;gap:8px;margin-bottom:10px"><button id="td-t" style="'+PBTN+';background:#e91e63">💬 真心話</button><button id="td-d" style="'+PBTN+';background:#e67e22">🔥 大冒險</button></div>');
+ document.getElementById('td-t').onclick=()=>partyShow('💬 真心話：'+pickBag('truth',partyList('truth')));
+ document.getElementById('td-d').onclick=()=>partyShow('🔥 大冒險：'+pickBag('dare',partyList('dare')))}
+// 猜拳
+let rpsScore={w:0,l:0,d:0};try{rpsScore={...rpsScore,...JSON.parse(localStorage.getItem('partyDice_rps')||'{}')}}catch(e){}
+function rpsRender(){pExtra('<div style="display:flex;gap:8px;margin-bottom:10px">'
+ +['✊ 石頭','✌️ 剪刀','🖐️ 布'].map((x,i)=>'<button data-rps="'+i+'" style="'+PBTN+';background:#34495e;font-size:1.15rem">'+x+'</button>').join('')
+ +'</div><div style="text-align:center;opacity:.9;margin-bottom:10px">戰績 勝 '+rpsScore.w+'・負 '+rpsScore.l+'・平 '+rpsScore.d+' <button id="rps-reset" style="padding:4px 12px;border:0;border-radius:8px;background:#607d8b;color:#fff">重置</button></div>');
+ document.querySelectorAll('[data-rps]').forEach(b=>b.onclick=()=>rpsPlay(+b.dataset.rps));
+ document.getElementById('rps-reset').onclick=()=>{rpsScore={w:0,l:0,d:0};localStorage.setItem('partyDice_rps',JSON.stringify(rpsScore));rpsRender()}}
+function rpsPlay(me){const names=['✊石頭','✌️剪刀','🖐️布'],cpu=Math.floor(Math.random()*3);
+ const win=(me-cpu+3)%3===2,draw=me===cpu; // 石頭0>剪刀1>布2>石頭
+ if(draw)rpsScore.d++;else if(win)rpsScore.w++;else rpsScore.l++;
+ localStorage.setItem('partyDice_rps',JSON.stringify(rpsScore));
+ partyShow('你出 '+names[me]+' vs 手機 '+names[cpu]+'\n'+(draw?'🤝 平手，再來！':win?'🏆 你贏了！手機喝！':'💥 你輸了，喝一杯！')+'\n戰績 勝'+rpsScore.w+' 負'+rpsScore.l+' 平'+rpsScore.d);
+ rpsRender()}
+// 國王
+function kingNames(){const ta=document.getElementById('king-names');let n=[];
+ if(ta)n=[...new Set(ta.value.split('\n').map(x=>x.trim()).filter(Boolean))];
+ if(!n.length)n=partyNames();try{localStorage.setItem('partyDice_kingNames',JSON.stringify(n))}catch(e){}return n}
+function kingRender(){let saved=[];try{saved=JSON.parse(localStorage.getItem('partyDice_kingNames')||'[]')}catch(e){}
+ if(!saved.length)saved=partyNames();
+ pExtra('<div style="font-size:.9rem;opacity:.85;margin-bottom:6px">👥 玩家名字（一行一個；會隨機編號，國王抽指令）</div>'
+ +'<textarea id="king-names" rows="4" style="width:100%;box-sizing:border-box;padding:10px;border-radius:10px;border:1px solid #7f8c8d;background:#34495e;color:#fff;font-size:1rem;margin-bottom:10px">'+esc2(saved.join('\n'))+'</textarea>'
+ +'<button id="king-room" style="width:100%;padding:11px;border:0;border-radius:10px;background:#3498db;color:#fff;font-weight:bold;margin-bottom:10px">👥 帶入房間成員</button>');
+ document.getElementById('king-room').onclick=()=>{document.getElementById('king-names').value=partyNames().join('\n')}}
+function kingPlay(){const names=kingNames();if(names.length<2){alert('國王遊戲至少 2 人，先輸入名字或開房間');return}
+ const shuffled=[...names].sort(()=>Math.random()-.5),king=shuffled[0];
+ const numbered=shuffled.slice(1).map((n,i)=>(i+1)+'號 '+n).join('、');
+ const num=1+Math.floor(Math.random()*(names.length-1));
+ const cmd=pickBag('king',partyList('king')).replace(/\{n\}/g,num);
+ partyShow('👑 國王：'+king+'\n編號：'+numbered+'\n📜 指令：'+cmd)}
+// 數字炸彈（範圍設定＋歷史＋同步同一顆）
+let bombMax=100,bombHistory=[];
+function bombNew(max){bombMax=max||bombMax;partyBomb=1+Math.floor(Math.random()*bombMax);partyBombRange=[1,bombMax];bombHistory=[]}
+function bombRender(){pExtra('<div style="display:flex;gap:8px;margin-bottom:8px">'
+ +[50,100,200].map(m=>'<button data-bombmax="'+m+'" style="'+PBTN+';background:'+(bombMax===m?'#f39c12':'#40515e')+'">1–'+m+'</button>').join('')+'</div>'
+ +'<div style="display:flex;gap:8px;margin-bottom:10px"><input id="bomb-guess" type="number" inputmode="numeric" placeholder="猜 '+partyBombRange[0]+'–'+partyBombRange[1]+'" style="flex:1;min-width:0;box-sizing:border-box;padding:14px;border-radius:10px;border:1px solid #7f8c8d;background:#34495e;color:#fff;font-size:1.2rem;text-align:center">'
+ +'<button id="bomb-new" style="padding:14px 16px;border:0;border-radius:10px;background:#607d8b;color:#fff;font-weight:bold">🔄 新炸彈</button></div>'
+ +'<div id="bomb-hist" style="text-align:center;opacity:.9;margin-bottom:10px">'+(bombHistory.length?'猜過：'+bombHistory.join('、'):'')+'</div>');
+ document.querySelectorAll('[data-bombmax]').forEach(b=>b.onclick=()=>{bombNew(+b.dataset.bombmax);bombRender();partyShow('💣 新炸彈藏好了！範圍 1 – '+bombMax+'，開始猜！',true,{bomb:{bomb:partyBomb,range:partyBombRange,max:bombMax,hist:bombHistory}})});
+ document.getElementById('bomb-new').onclick=()=>{bombNew();bombRender();partyShow('💣 新炸彈藏好了！範圍 1 – '+bombMax,true,{bomb:{bomb:partyBomb,range:partyBombRange,max:bombMax,hist:bombHistory}})};
+ const inp=document.getElementById('bomb-guess');inp.onkeydown=e=>{if(e.key==='Enter')document.getElementById('party-go').click()}}
+function bombGuess(){const inp=document.getElementById('bomb-guess'),v=parseInt(inp.value,10);
+ if(isNaN(v)){alert('輸入數字');return}
+ if(v<partyBombRange[0]||v>partyBombRange[1]){alert('要猜目前範圍 '+partyBombRange[0]+' – '+partyBombRange[1]+' 裡的數字');return}
+ bombHistory.push(v);inp.value='';
+ if(v===partyBomb){const t='💥 BOOM！炸彈就是 '+v+'，猜中爆炸的人喝！\n猜過：'+bombHistory.join('、');bombNew();bombRender();partyShow(t+'\n（已藏新炸彈 1 – '+bombMax+'）',true,{bomb:{bomb:partyBomb,range:partyBombRange,max:bombMax,hist:bombHistory}});return}
+ if(v<partyBomb)partyBombRange[0]=v+1;else partyBombRange[1]=v-1;
+ bombRender();partyShow('沒爆！範圍縮小：'+partyBombRange[0]+' – '+partyBombRange[1]+'\n猜過：'+bombHistory.join('、'),true,{bomb:{bomb:partyBomb,range:partyBombRange,max:bombMax,hist:bombHistory}})}
+// 誰最有可能 / 我從來沒有（倒數）
+function countdownShow(finalText){let t=3;const el=document.getElementById('party-result');
+ el.innerText='準備… '+t;clearInterval(partyTimer);
+ partyTimer=setInterval(()=>{t--;if(t>0){el.innerText='準備… '+t}else{clearInterval(partyTimer);partyShow(finalText)}},700)}
+// 比手畫腳（時間設定＋計分＋暫停）
+let charState={topic:'',t:60,score:0,paused:false,limit:60};
+function charRender(){pExtra('<div style="display:flex;gap:8px;margin-bottom:8px">'
+ +[30,60,90,120].map(m=>'<button data-chartime="'+m+'" style="'+PBTN+';background:'+(charState.limit===m?'#f39c12':'#40515e')+'">'+m+'秒</button>').join('')+'</div>'
+ +'<div style="display:flex;gap:8px;margin-bottom:10px"><button id="char-ok" style="'+PBTN+';background:#2ecc71">✅ 猜對 +1</button>'
+ +'<button id="char-skip" style="'+PBTN+';background:#e67e22">⏭️ 跳過換題</button>'
+ +'<button id="char-pause" style="'+PBTN+';background:#607d8b">⏸️ 暫停</button></div>'
+ +'<div style="text-align:center;margin-bottom:10px">🏆 得分：<b id="char-score">'+charState.score+'</b></div>');
+ document.querySelectorAll('[data-chartime]').forEach(b=>b.onclick=()=>{charState.limit=+b.dataset.chartime;charRender()});
+ document.getElementById('char-ok').onclick=()=>{if(!charState.topic)return alert('先按開始出題');charState.score++;document.getElementById('char-score').textContent=charState.score;charNext()};
+ document.getElementById('char-skip').onclick=()=>{if(!charState.topic)return alert('先按開始出題');charNext()};
+ document.getElementById('char-pause').onclick=e=>{charState.paused=!charState.paused;e.target.textContent=charState.paused?'▶️ 繼續':'⏸️ 暫停'}}
+function charNext(){charState.topic=pickBag('charades',partyList('charades'));charState.t=charState.limit;charState.paused=false;
+ const pb=document.getElementById('char-pause');if(pb)pb.textContent='⏸️ 暫停';
+ document.getElementById('party-result').innerText='🎭 題目：'+charState.topic+'\n⏰ '+charState.t+'秒（得分 '+charState.score+'）';
+ clearInterval(partyTimer);partyTimer=setInterval(()=>{if(charState.paused)return;charState.t--;
+  if(charState.t<=0){clearInterval(partyTimer);const tp=charState.topic;charState.topic='';
+   partyShow('⏰ 時間到！最後題目是：'+tp+'\n🏆 總得分：'+charState.score+'（按開始再來一輪）');return}
+  document.getElementById('party-result').innerText='🎭 題目：'+charState.topic+'\n⏰ '+charState.t+'秒（得分 '+charState.score+'）'},1000)}
+// 撲克 / 21點 共用牌組（不重複）
+const SUITS=['♠️','♥️','♦️','♣️'],RANKS=['A','2','3','4','5','6','7','8','9','10','J','Q','K'];
+function newDeck(){const d=[];SUITS.forEach(s=>RANKS.forEach(r=>d.push({s:s,r:r})));
+ for(let i=d.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[d[i],d[j]]=[d[j],d[i]]}return d}
+function cardHtml(c){const red=(c.s==='♥️'||c.s==='♦️');
+ return '<span style="display:inline-flex;flex-direction:column;align-items:center;justify-content:center;width:64px;height:90px;background:#fff;color:'+(red?'#e74c3c':'#222')+';border-radius:10px;margin:4px;font-weight:bold;box-shadow:0 4px 12px rgba(0,0,0,.5)"><span style="font-size:1.5rem;line-height:1">'+c.r+'</span><span style="font-size:1.6rem;line-height:1.1">'+c.s+'</span></span>'}
+function rankVal(r){return r==='A'?14:r==='K'?13:r==='Q'?12:r==='J'?11:+r}
+let pokerDeck=newDeck(),pokerMode=1;
+function pokerRender(){pExtra('<div style="display:flex;gap:8px;margin-bottom:8px">'
+ +[[1,'抽 1 張'],[2,'抽 2 張比大小'],[0,'每人一張']].map(m=>'<button data-pokermode="'+m[0]+'" style="'+PBTN+';background:'+(pokerMode===m[0]?'#f39c12':'#40515e')+'">'+m[1]+'</button>').join('')+'</div>'
+ +'<div id="poker-cards" style="text-align:center;min-height:100px;margin-bottom:8px"></div>'
+ +'<button id="poker-shuffle" style="width:100%;padding:11px;border:0;border-radius:10px;background:#607d8b;color:#fff;font-weight:bold;margin-bottom:10px">🔄 洗牌（剩 '+pokerDeck.length+' 張）</button>');
+ document.querySelectorAll('[data-pokermode]').forEach(b=>b.onclick=()=>{pokerMode=+b.dataset.pokermode;pokerRender()});
+ document.getElementById('poker-shuffle').onclick=()=>{pokerDeck=newDeck();pokerRender();document.getElementById('party-result').textContent='洗好牌了，按開始抽牌'}}
+function pokerDraw(){let n=pokerMode===0?partyNames().length:pokerMode;
+ if(pokerDeck.length<n){pokerDeck=newDeck()}
+ const cards=pokerDeck.splice(0,n),names=partyNames();
+ const box=document.getElementById('poker-cards');if(box)box.innerHTML=cards.map(cardHtml).join('');
+ let txt;
+ if(n===1)txt='🃏 抽中：'+cards[0].s+cards[0].r;
+ else if(pokerMode===2){const a=rankVal(cards[0].r),b=rankVal(cards[1].r);
+  txt='🃏 '+cards[0].s+cards[0].r+' vs '+cards[1].s+cards[1].r+'\n'+(a===b?'🤝 一樣大，平手！':(a>b?'左邊':'右邊')+'贏！小的人喝！')}
+ else{const vals=cards.map(c=>rankVal(c.r)),mx=Math.max(...vals),mn=Math.min(...vals);
+  txt=cards.map((c,i)=>(names[i]||('玩家'+(i+1)))+'：'+c.s+c.r).join('\n')
+   +'\n🏆 最大：'+cards.filter((c,i)=>vals[i]===mx).map((c,i)=>names[cards.indexOf(c)]||'').join('、')
+   +'\n💥 最小喝：'+cards.filter((c,i)=>vals[i]===mn).map(c=>names[cards.indexOf(c)]||'').join('、')}
+ txt+='\n（牌組剩 '+pokerDeck.length+' 張，不重複）';
+ partyShow(txt);const sh=document.getElementById('poker-shuffle');if(sh)sh.textContent='🔄 洗牌（剩 '+pokerDeck.length+' 張）'}
+// 21點（莊家＋要牌/停牌）
+let bjDeck=newDeck(),bjHand=[],bjDealer=[],bjOver=true,bjScore={w:0,l:0,d:0};
+function bjVal(hand){let sum=0,aces=0;hand.forEach(c=>{if(c.r==='A'){aces++;sum+=11}else if('JQK'.includes(c.r))sum+=10;else sum+=+c.r});
+ while(sum>21&&aces){sum-=10;aces--}return sum}
+function bjRender(showDealer){pExtra('<div style="text-align:center;margin-bottom:6px">🏦 莊家 '+(showDealer?bjVal(bjDealer)+' 點':'')+'</div>'
+ +'<div style="text-align:center;min-height:100px">'+bjDealer.map((c,i)=>i===1&&!showDealer?'<span style="display:inline-flex;align-items:center;justify-content:center;width:64px;height:90px;background:#34495e;color:#fff;border-radius:10px;margin:4px;font-size:1.8rem">🂠</span>':cardHtml(c)).join('')+'</div>'
+ +'<div style="text-align:center;margin:6px 0">🙋 你 '+bjVal(bjHand)+' 點</div>'
+ +'<div style="text-align:center;min-height:100px">'+bjHand.map(cardHtml).join('')+'</div>'
+ +'<div style="display:flex;gap:8px;margin:10px 0"><button id="bj-hit" style="'+PBTN+';background:#2ecc71">➕ 要牌</button>'
+ +'<button id="bj-stand" style="'+PBTN+';background:#e67e22">✋ 停牌</button></div>'
+ +'<div style="text-align:center;opacity:.9;margin-bottom:10px">戰績 勝 '+bjScore.w+'・負 '+bjScore.l+'・平 '+bjScore.d+'</div>');
+ document.getElementById('bj-hit').onclick=bjHit;document.getElementById('bj-stand').onclick=bjStand}
+function bjStart(){if(bjDeck.length<15)bjDeck=newDeck();
+ bjHand=bjDeck.splice(0,2);bjDealer=bjDeck.splice(0,2);bjOver=false;bjRender(false);
+ document.getElementById('party-result').textContent=bjVal(bjHand)===21?'🏆 21點！按停牌看莊家':'要牌還是停牌？'}
+function bjHit(){if(bjOver)return alert('按開始開新局');bjHand.push(bjDeck.pop());bjRender(false);
+ if(bjVal(bjHand)>21)bjFinish();else document.getElementById('party-result').textContent='你 '+bjVal(bjHand)+' 點，要牌還是停牌？'}
+function bjStand(){if(bjOver)return alert('按開始開新局');while(bjVal(bjDealer)<17)bjDealer.push(bjDeck.pop());bjFinish()}
+function bjFinish(){bjOver=true;bjRender(true);const p=bjVal(bjHand),d=bjVal(bjDealer);let msg;
+ if(p>21){msg='💥 你爆掉 '+p+' 點，輸了喝！';bjScore.l++}
+ else if(d>21){msg='🏆 莊家爆掉 '+d+' 點，你贏！';bjScore.w++}
+ else if(p>d){msg='🏆 你 '+p+' 勝莊家 '+d+'，贏了！';bjScore.w++}
+ else if(p<d){msg='💥 莊家 '+d+' 勝你 '+p+'，喝一杯！';bjScore.l++}
+ else{msg='🤝 平手 '+p+' 點';bjScore.d++}
+ bjRender(true);partyShow('🂡 '+msg+'\n戰績 勝'+bjScore.w+' 負'+bjScore.l+' 平'+bjScore.d+'（按開始再來一局）')}
+
+
 const PARTY_GAMES=[
 ['wheel','🎡 幸運轉盤','長壓「開始」加速，放開減速停下；抽到誰，誰接受任務！',null],
-['truthdare','💬 真心話大冒險','隨機抽真心話或大冒險',()=>Math.random()<.5?'💬 真心話：'+pick(partyList('truth')):'🔥 大冒險：'+pick(partyList('dare'))],
+['truthdare','💬 真心話大冒險','選真心話或大冒險，或按開始隨機',null],
 ['lots','🎟️ 抽籤','設定人數／號碼範圍或名字再抽',null],
-['rps','✊ 猜拳','跟手機猜拳，輸的人喝！',()=>{const h=pick(['✊石頭','✌️剪刀','🖐️布']);return '手機出：'+h+'\n你出什麼？贏了沒？'}],
-['king','👑 國王遊戲','抽到國王的人下指令！',()=>'👑 國王是：'+pick(partyNames())+'\n指令：'+pick(partyList('dare'))],
-['bomb','💣 數字炸彈','1–100藏炸彈，輪流猜',null],
-['most','👉 誰最有可能','唸題目數到3一起指！',()=>'👉 '+pick(partyList('most'))],
-['never','🙊 我從來沒有','做過的人喝！',()=>'🙊 '+pick(partyList('never'))],
-['charades','🎭 比手畫腳','一人看題比劃，其他人猜（60秒）',null],
-['poker','🃏 撲克抽牌','A最大、2最小',()=>{const s=pick(['♠️','♥️','♦️','♣️']);const r=pick(['A','2','3','4','5','6','7','8','9','10','J','Q','K']);return s+r}],
-['blackjack','🂡 21點','抽牌接近21點，爆掉輸',null]];
+['rps','✊ 猜拳','選石頭剪刀布跟手機對決，輸的人喝！',null],
+['king','👑 國王遊戲','隨機編號＋抽國王下指令！',null],
+['bomb','💣 數字炸彈','選範圍藏炸彈，輪流猜，猜中爆炸喝！',null],
+['most','👉 誰最有可能','唸題目倒數3秒一起指！',null],
+['never','🙊 我從來沒有','倒數後揭曉，做過的人喝！',null],
+['charades','🎭 比手畫腳','一人看題比劃，其他人猜，可選時間計分',null],
+['poker','🃏 撲克抽牌','A最大、2最小，可比大小/每人一張',null],
+['blackjack','🂡 21點','跟莊家對決，要牌/停牌，接近21點贏',null]];
 const grid=document.getElementById('party-grid');
 PARTY_GAMES.forEach(g=>{const b=document.createElement('button');b.textContent=g[1];b.style.cssText='padding:12px 6px;border:0;border-radius:12px;background:#34495e;color:#fff;font-weight:bold;font-size:.98rem';b.onclick=()=>partyOpen(g);grid.appendChild(b)});
 let partyCurrent=null;
-function partyOpen(g){partyCurrent=g;document.getElementById('party-panel').style.display='block';document.getElementById('party-title').textContent=g[1];document.getElementById('party-desc').textContent=g[2];document.getElementById('party-result').textContent='準備好了嗎？';document.getElementById('party-extra').innerHTML='';
- if(g[0]==='bomb'){partyBomb=1+Math.floor(Math.random()*100);partyBombRange=[1,100];document.getElementById('party-extra').innerHTML='<input id="bomb-guess" type="number" min="1" max="100" placeholder="猜1-100" style="width:100%;box-sizing:border-box;padding:12px;border-radius:10px;margin-bottom:8px">';document.getElementById('party-result').textContent='範圍 1 – 100，開始猜！'}
- if(g[0]==='blackjack'){window._bj=[];document.getElementById('party-result').textContent='按開始抽第一張'}
+const PARTY_GO_LABEL={wheel:'🎡 長壓轉盤',truthdare:'🎲 隨機抽',lots:'🎟️ 抽籤',rps:'✊ 選上面出拳',king:'👑 抽國王＋指令',bomb:'💣 猜！',most:'👉 出題倒數',never:'🙊 出題倒數',charades:'🎭 開始出題',poker:'🃏 抽牌',blackjack:'🂡 開新局'};
+function partyOpen(g,remote){partyCurrent=g;clearInterval(partyTimer);charState.topic='';
+ document.getElementById('party-panel').style.display='block';document.getElementById('party-title').textContent=g[1];
+ document.getElementById('party-desc').textContent=g[2];document.getElementById('party-result').textContent='準備好了嗎？';
+ document.getElementById('party-extra').innerHTML='';
+ document.getElementById('party-go').textContent=PARTY_GO_LABEL[g[0]]||'開始';
+ if(g[0]==='truthdare')tdRender();
+ if(g[0]==='rps')rpsRender();
+ if(g[0]==='king')kingRender();
+ if(g[0]==='bomb'){if(!remote)bombNew(bombMax);bombRender();document.getElementById('party-result').textContent='範圍 '+partyBombRange[0]+' – '+partyBombRange[1]+'，開始猜！'}
+ if(g[0]==='charades'){charState.score=0;charRender()}
+ if(g[0]==='poker')pokerRender();
+ if(g[0]==='blackjack'){bjHand=[];bjDealer=[];bjOver=true;bjRender(false);document.getElementById('party-result').textContent='按「開新局」發牌'}
  if(g[0]==='wheel'){wheelRender();document.getElementById('party-result').textContent='長壓「開始」轉盤，放開停下！'}
- if(g[0]==='lots'){lotsRender();document.getElementById('party-result').textContent='設定好按下面「開始」抽籤'}
- document.getElementById('party-panel').scrollIntoView({behavior:'smooth',block:'center'})}
+ if(g[0]==='lots'){lotsRender();document.getElementById('party-result').textContent='設定好按下面「抽籤」'}
+ if(!remote)document.getElementById('party-panel').scrollIntoView({behavior:'smooth',block:'center'})}
 function partyShow(txt,sync=true,extra){document.getElementById('party-result').innerText=txt;if(sync&&typeof syncSend==='function')syncSend({game:'party',party:partyCurrent?partyCurrent[0]:'',text:txt,...(extra||{})})}
-function partyRemote(m){const g=PARTY_GAMES.find(x=>x[0]===m.party);if(g)partyOpen(g);if(m.party==='lots'&&m.lots){lotsState={...lotsState,...m.lots};lotsSave();lotsRender()}if(m.party==='wheel'&&m.wheel)wheelRemote(m.wheel);document.getElementById('party-result').innerText=m.text||'';syncToast('🎉 '+m.name+' 玩了 '+(g?g[1]:'派對玩法'))}
+function partyRemote(m){const g=PARTY_GAMES.find(x=>x[0]===m.party);if(g)partyOpen(g,true);
+ if(m.party==='lots'&&m.lots){lotsState={...lotsState,...m.lots};lotsSave();lotsRender()}
+ if(m.party==='wheel'&&m.wheel)wheelRemote(m.wheel);
+ if(m.party==='bomb'&&m.bomb){partyBomb=m.bomb.bomb;partyBombRange=m.bomb.range;bombMax=m.bomb.max;bombHistory=m.bomb.hist||[];bombRender()}
+ document.getElementById('party-result').innerText=m.text||'';syncToast('🎉 '+m.name+' 玩了 '+(g?g[1]:'派對玩法'))}
 const partyGoBtn=document.getElementById('party-go');
 partyGoBtn.addEventListener('pointerdown',e=>{if(partyCurrent&&partyCurrent[0]==='wheel'){e.preventDefault();wheelStartHold()}});
 ['pointerup','pointercancel','pointerleave'].forEach(ev=>partyGoBtn.addEventListener(ev,()=>{if(partyCurrent&&partyCurrent[0]==='wheel')wheelRelease()}));
 partyGoBtn.onclick=()=>{if(!partyCurrent)return;const id=partyCurrent[0];if(id==='wheel')return;
  if(id==='lots'){lotsDraw();return}
- if(id==='bomb'){const v=+document.getElementById('bomb-guess').value;if(!v)return alert('輸入數字');if(v===partyBomb){partyShow('💥 BOOM！炸彈就是 '+v+'，猜中爆炸的人喝！');partyBomb=1+Math.floor(Math.random()*100);partyBombRange=[1,100]}else{if(v<partyBomb)partyBombRange[0]=Math.max(partyBombRange[0],v+1);else partyBombRange[1]=Math.min(partyBombRange[1],v-1);partyShow('沒爆！範圍縮小：'+partyBombRange[0]+' – '+partyBombRange[1])}return}
- if(id==='charades'){const topic=pick(partyList('charades'));let t=60;partyShow('🎭 題目：'+topic+'\n⏰ 60秒',false);clearInterval(partyTimer);partyTimer=setInterval(()=>{t--;document.getElementById('party-result').innerText='🎭 題目：'+topic+'\n⏰ '+t+'秒';if(t<=0){clearInterval(partyTimer);partyShow('⏰ 時間到！題目是：'+topic)}},1000);return}
- if(id==='blackjack'){const r=pick(['A','2','3','4','5','6','7','8','9','10','J','Q','K']);window._bj.push(r);let sum=0,aces=0;window._bj.forEach(x=>{if(x==='A'){aces++;sum+=11}else if('JQK'.includes(x))sum+=10;else sum+=+x});while(sum>21&&aces){sum-=10;aces--}partyShow('🂡 '+window._bj.join(' ')+'\n點數：'+sum+(sum>21?' 💥爆掉輸了！':sum===21?' 🏆21點！':'（再按抽一張）'));if(sum>=21)window._bj=[];return}
- partyShow(partyCurrent[3]())};
+ if(id==='truthdare'){Math.random()<.5?partyShow('💬 真心話：'+pickBag('truth',partyList('truth'))):partyShow('🔥 大冒險：'+pickBag('dare',partyList('dare')));return}
+ if(id==='rps'){alert('選上面石頭、剪刀或布出拳');return}
+ if(id==='king'){kingPlay();return}
+ if(id==='bomb'){bombGuess();return}
+ if(id==='most'){countdownShow('👉 '+pickBag('most',partyList('most'))+'\n數到3一起指！');return}
+ if(id==='never'){countdownShow('🙊 '+pickBag('never',partyList('never'))+'\n做過的人喝！');return}
+ if(id==='charades'){charState.score=0;charRender();charNext();return}
+ if(id==='poker'){pokerDraw();return}
+ if(id==='blackjack'){bjStart();return}};
 </script>
 </div>
     </div>
@@ -402,7 +559,7 @@ partyGoBtn.onclick=()=>{if(!partyCurrent)return;const id=partyCurrent[0];if(id==
         <div class="qr-big" id="qr-overlay-code"></div>
         <div>朋友掃 QR Code 加入同一房（點任意處關閉）</div>
     </div>
-    <div id="signature">蔡肯特製作 · v20261230-party4</div>
+    <div id="signature">蔡肯特製作 · v20261230-party5</div>
 
     <script>
         const THEME = {
@@ -924,7 +1081,7 @@ partyGoBtn.onclick=()=>{if(!partyCurrent)return;const id=partyCurrent[0];if(id==
 
         // ===== 👥 連線同步（MQTT 公共 broker，免註冊；沿用派對小遊戲方式）=====
         const SYNC_BROKER = "wss://broker.emqx.io:8084/mqtt";
-        const APP_VERSION='v20261230-party4';
+        const APP_VERSION='v20261230-party5';
         let syncClient=null, syncRoom="", syncId="p"+Math.random().toString(36).slice(2,10);
         let syncMembers=new Map(), syncSeen=new Set(), syncHeartbeat=null, syncPrune=null;
         let applyingRemote=false, syncJoinedAt=0;
