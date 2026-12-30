@@ -1,0 +1,1022 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+    <meta http-equiv="Pragma" content="no-cache">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>🍻 派對骰子中心・合併版</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/geometries/RoundedBoxGeometry.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
+    <style>
+        body {
+            margin: 0; padding: 0; background-color: #0d0d0d; color: #fff;
+            font-family: 'Helvetica Neue', Arial, sans-serif; overflow: hidden; height: 100vh;
+            display: flex; flex-direction: column; align-items: center;
+            user-select: none; -webkit-user-select: none;
+        }
+        #canvas-container { width: 100%; flex-grow: 1; position: relative; }
+        
+        #bottom-ui-container {
+            position: absolute; bottom: 25px; width: 100%;
+            display: flex; flex-direction: column; align-items: center;
+            gap: 15px; z-index: 10; pointer-events: none; 
+        }
+
+        /* 遊戲主按鈕列 */
+        #ui-layer {
+            display: none; justify-content: center; flex-wrap: wrap; gap: 10px; 
+            width: 95%; max-width: 450px; pointer-events: auto; 
+        }
+
+        /* 🎯 抓骰子專用面板 (改用 Grid 網格系統確保按鈕絕對等大) */
+        #extract-ui {
+            display: none; /* 觸發時改為 grid */
+            grid-template-columns: repeat(3, 1fr); /* 切成 3 等份寬度 */
+            gap: 10px; width: 95%; max-width: 400px;
+            pointer-events: auto; 
+        }
+
+        button {
+            padding: 15px 25px; font-size: 1.1rem; font-weight: bold;
+            border: none; border-radius: 30px; cursor: pointer;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.8); transition: transform 0.1s;
+        }
+        button:active { transform: scale(0.95); }
+        button:disabled { filter: grayscale(100%); cursor: not-allowed; transform: none; }
+        
+        .btn-peek { background: #3498db; color: white; }
+        .btn-open { background: #e74c3c; color: white; }
+        .btn-shake { background: #f1c40f; color: black; min-width: 120px; }
+        .btn-menu { background: #7f8c8d; color: white; padding: 15px 20px; }
+        
+        /* 取骰按鈕基礎樣式與分組顏色 */
+        .btn-extract { 
+            color: white; padding: 12px 0; font-size: 1rem; 
+            border-radius: 12px; text-align: center; width: 100%;
+        }
+        .color-rb { background: #c0392b; } /* 紅黑：深酒紅 */
+        .color-oe { background: #8e44ad; } /* 單雙：羅蘭紫 */
+        .color-bs { background: #d35400; } /* 大小：深橘色 */
+
+        #menu-screen {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: radial-gradient(circle at center, #2c3e50, #000000); z-index: 100;
+            display: flex; flex-direction: column; justify-content: center; align-items: center;
+        }
+        .menu-box {
+            background: rgba(255, 255, 255, 0.1); padding: 30px; border-radius: 15px;
+            backdrop-filter: blur(10px); border: 1px solid rgba(255,255,255,0.2);
+            text-align: center; width: 85%; max-width: 350px;
+        }
+        .menu-box h1 { margin-top: 0; color: #f1c40f; font-size: 1.8rem; }
+        .setting-group { margin: 15px 0; text-align: left; }
+        .setting-group label { display: block; margin-bottom: 8px; font-size: 1rem; color: #ecf0f1; }
+        select {
+            width: 100%; padding: 10px; font-size: 1.1rem; border-radius: 8px;
+            background: #34495e; color: white; border: 1px solid #7f8c8d; outline: none;
+        }
+        .dice-counter { display: flex; align-items: center; justify-content: space-between; background: #34495e; border-radius: 8px; overflow: hidden; }
+        .dice-counter button { border-radius: 0; box-shadow: none; background: #2c3e50; padding: 10px 15px; flex-grow: 1; font-size: 1.5rem; }
+        .dice-counter span { font-size: 1.5rem; font-weight: bold; width: 50px; text-align: center; }
+        #start-btn { background: #2ecc71; color: white; width: 100%; margin-top: 15px; padding: 15px; font-size: 1.3rem; }
+        
+        #debug-log { position: absolute; top: 10px; left: 10px; color: #aaa; font-size: 12px; pointer-events: none; z-index: 10; display: none; }
+        #room-box { margin-top:18px; padding-top:14px; border-top:1px solid rgba(255,255,255,.25); text-align:center; }
+        #room-box input { width:100%; box-sizing:border-box; padding:10px; font-size:1rem; border-radius:8px; border:1px solid #7f8c8d; background:#34495e; color:#fff; margin:6px 0; text-align:center; }
+        .room-row { display:flex; gap:8px; } .room-row button { flex:1; padding:11px 6px; font-size:1rem; }
+        #create-room-btn { background:#f39c12; color:#fff; } #join-room-btn { background:#3498db; color:#fff; }
+        #leave-room-btn { background:#607d8b; color:#fff; width:100%; margin-top:8px; padding:11px; font-size:1rem; display:none; }
+        #copy-room-btn { background:#8e44ad; color:#fff; width:100%; margin-top:8px; padding:11px; font-size:1rem; display:none; }
+        #room-status { margin-top:10px; font-weight:bold; line-height:1.5; }
+        #room-members { margin-top:6px; font-size:.95rem; line-height:1.7; }
+        #room-qr { display:none; background:#fff; padding:10px; border-radius:12px; margin:12px auto 0; width:fit-content; }
+        /* 房間狀態列只在遊戲畫面顯示（主選單時隱藏，避免蓋住模式/款式選單）；本身不擋點擊，只有 QR 按鈕可點 */
+        #room-bar { position:fixed; top:10px; right:10px; z-index:200; display:none; align-items:center; gap:8px;
+            background:rgba(0,0,0,.65); padding:7px 12px; border-radius:20px; font-size:.9rem; pointer-events:none; }
+        #room-bar button { padding:6px 12px; font-size:.85rem; background:#f39c12; color:#fff; pointer-events:auto; }
+        #sync-toast { position:fixed; top:56px; left:50%; transform:translateX(-50%); z-index:300; display:none;
+            background:rgba(0,0,0,.8); color:#f1c40f; padding:10px 18px; border-radius:24px; font-weight:bold; max-width:90%; text-align:center; pointer-events:none; }
+        #qr-overlay { position:fixed; inset:0; z-index:400; display:none; background:rgba(0,0,0,.85);
+            flex-direction:column; justify-content:center; align-items:center; gap:14px; }
+        #qr-overlay .qr-big { background:#fff; padding:14px; border-radius:14px; }
+        #menu-screen { overflow-y:auto; padding:20px 0; box-sizing:border-box; }
+        #signature { position: fixed; bottom: 10px; right: 15px; color: rgba(255, 255, 255, 0.3); font-size: 0.85rem; letter-spacing: 1.5px; z-index: 1000; pointer-events: none; }
+        #scoreboard { position:fixed; top:10px; left:10px; z-index:200; display:none;
+            background:rgba(0,0,0,.65); padding:8px 14px; border-radius:14px; font-size:.95rem;
+            line-height:1.6; pointer-events:none; text-align:left; }
+        #result-overlay { position:fixed; inset:0; z-index:500; display:none; background:rgba(0,0,0,.88);
+            flex-direction:column; justify-content:center; align-items:center; gap:16px; text-align:center; padding:20px; box-sizing:border-box; }
+        #result-title { font-size:3rem; font-weight:900; color:#f1c40f; text-shadow:0 4px 18px rgba(0,0,0,.9); }
+        #result-sub { font-size:1.25rem; line-height:1.7; }
+        #restart-btn { background:#2ecc71; color:#fff; font-size:1.3rem; padding:16px 38px; }
+        #result-close-btn { background:#7f8c8d; color:#fff; font-size:1rem; padding:12px 28px; }
+    </style>
+</head>
+<body>
+
+    <div id="menu-screen">
+        <div class="menu-box">
+            <h1>🍻 派對骰子中心</h1>
+            <div id="app-version" style="opacity:.65;font-size:.85rem;margin-top:-6px;">版本 v20261230-party1（18D＋派對小遊戲合併版）</div>
+            
+            <div class="setting-group">
+                <label>選擇遊戲模式：</label>
+                <select id="game-mode">
+                    <option value="cup">🎲 吹牛 (密閉黑骰鐘)</option>
+                    <option value="bowl">🥣 十八仔 (古早味白瓷碗)</option>
+                    <option value="extract">🎯 取骰挑戰 (紅黑單雙大小)</option>
+                </select>
+            </div>
+
+            <div class="setting-group">
+                <label>選擇骰子款式：</label>
+                <select id="dice-style">
+                    <option value="plastic" selected>🎲 高仿塑膠 (白底/黑紅點)</option>
+                    <option value="black">🖤 黑金奢華 (黑底/白紅點)</option>
+                </select>
+            </div>
+
+            <div class="setting-group">
+                <label>選擇骰子數量 (1~10 顆)：</label>
+                <div class="dice-counter">
+                    <button onclick="changeDice(-1)">-</button>
+                    <span id="dice-count-display">5</span>
+                    <button onclick="changeDice(1)">+</button>
+                </div>
+            </div>
+
+            <button id="start-btn" onclick="startGame()">進入遊戲</button>
+
+            <div id="room-box">
+                <div style="font-size:1.15rem;font-weight:bold;color:#f39c12;">👥 連線一起玩（掃 QR Code）</div>
+                <div style="font-size:.9rem;opacity:.85;margin-top:4px;">不進房也能單機玩。開房後朋友掃 QR 進同一房，誰搖骰、開牌，全員同步看到！</div>
+                <input id="my-name" type="text" placeholder="輸入你的名字" maxlength="12">
+                <div class="room-row">
+                    <button id="create-room-btn" onclick="createRoom()">🏠 開房間</button>
+                    <input id="room-code-input" type="text" placeholder="房號" maxlength="8" style="text-transform:uppercase;flex:1;margin:0;">
+                    <button id="join-room-btn" onclick="joinRoom(document.getElementById('room-code-input').value)">加入</button>
+                </div>
+                <div id="room-status">目前：單機模式</div>
+                <div id="room-members"></div>
+                <div id="room-qr"></div>
+                <button id="copy-room-btn" onclick="copyRoomLink()">📋 複製房間連結（貼 LINE 群組）</button>
+                <button id="leave-room-btn" onclick="leaveRoom(false)">🚪 離開房間</button>
+            </div>
+        
+<div id="party-box" style="margin-top:18px;border-top:2px dashed rgba(255,255,255,.25);padding-top:14px">
+<div style="font-size:1.15rem;font-weight:bold;color:#f39c12">🎉 更多派對玩法（合併版）</div>
+<div style="font-size:.9rem;opacity:.85;margin:4px 0 10px">18D 骰子為主體，再加派對小遊戲玩法；連線房內結果全員同步。</div>
+<div id="party-grid" style="display:grid;grid-template-columns:1fr 1fr;gap:8px"></div>
+<div id="party-panel" style="display:none;margin-top:12px;background:rgba(0,0,0,.35);border-radius:14px;padding:14px">
+<div id="party-title" style="font-size:1.2rem;font-weight:bold"></div>
+<div id="party-desc" style="opacity:.85;font-size:.92rem;margin:6px 0"></div>
+<div id="party-result" style="font-size:1.35rem;font-weight:bold;min-height:2.2em;display:flex;align-items:center;justify-content:center;text-align:center;padding:8px"></div>
+<div id="party-extra"></div>
+<button id="party-go" style="width:100%;padding:14px;border:0;border-radius:12px;background:#2ecc71;color:#fff;font-size:1.1rem;font-weight:bold">開始</button>
+<button onclick="document.getElementById('party-panel').style.display='none'" style="width:100%;padding:10px;margin-top:8px;border:0;border-radius:12px;background:#40515e;color:#fff">收起</button>
+</div>
+<details style="margin-top:10px;text-align:left"><summary>⚙️ 自訂題庫／懲罰（存手機）</summary>
+<select id="party-custom-key" style="width:100%;margin:8px 0;padding:10px;border-radius:10px">
+<option value="truth">真心話</option><option value="dare">大冒險</option><option value="punish">懲罰</option>
+<option value="most">誰最有可能</option><option value="never">我從來沒有</option><option value="charades">比手畫腳</option></select>
+<textarea id="party-custom" rows="6" style="width:100%;box-sizing:border-box;border-radius:10px;padding:10px" placeholder="一行一題"></textarea>
+<button onclick="partySaveCustom()" style="width:100%;padding:10px;border:0;border-radius:10px;background:#f39c12;color:#fff;font-weight:bold">儲存題庫</button></details>
+</div>
+<script>
+const PARTY_DEFAULTS={
+truth:["最近最糗的一件事？","手機裡最捨不得刪的照片是什麼？","偷偷喜歡過誰？","做過最瘋狂的事？","最怕被別人知道的秘密？"],
+dare:["模仿一種動物叫聲","用屁股寫字","打給朋友說我愛你","跳一段舞30秒","學偶像劇告白"],
+punish:["喝一杯","伏地挺身10下","唱副歌","原地轉10圈","學貓叫10秒"],
+most:["誰最有可能遲到？","誰最有可能中樂透？","誰最有可能睡過頭？","誰最有可能成為網紅？","誰最有可能喝醉先倒？"],
+never:["我從來沒有熬夜到天亮","我從來沒有忘記朋友生日","我從來沒有在KTV睡著","我從來沒有吃過榴槤","我從來沒有迷路"],
+charades:["打籃球","刷牙","開車","釣魚","跳舞","煮泡麵","打電動","游泳"]};
+function partyList(k){try{const v=JSON.parse(localStorage.getItem('partyDice_'+k));if(Array.isArray(v)&&v.length)return v}catch(e){}return PARTY_DEFAULTS[k]}
+function partySaveCustom(){const k=document.getElementById('party-custom-key').value;const v=document.getElementById('party-custom').value.split('\n').map(x=>x.trim()).filter(Boolean);if(v.length)localStorage.setItem('partyDice_'+k,JSON.stringify(v));alert('已儲存 '+v.length+' 筆')}
+document.getElementById('party-custom-key').onchange=e=>{document.getElementById('party-custom').value=partyList(e.target.value).join('\n')};
+document.getElementById('party-custom').value=partyList('truth').join('\n');
+function partyNames(){const n=[...syncMembers.values()].map(v=>v.name).filter(Boolean);return n.length?n:[myName()]}
+function pick(a){return a[Math.floor(Math.random()*a.length)]}
+let partyBomb=null,partyBombRange=[1,100],partyTimer=null;
+const PARTY_GAMES=[
+['wheel','🎡 幸運轉盤','抽到誰，誰接受任務！',()=>{const w=pick(partyNames());return '🎡 抽中：'+w+'\n懲罰：'+pick(partyList('punish'))}],
+['truthdare','💬 真心話大冒險','隨機抽真心話或大冒險',()=>Math.random()<.5?'💬 真心話：'+pick(partyList('truth')):'🔥 大冒險：'+pick(partyList('dare'))],
+['lots','🎟️ 抽籤','抽號碼看誰幸運',()=>'🎟️ 抽中號碼：'+(1+Math.floor(Math.random()*Math.max(10,partyNames().length*2)))],
+['rps','✊ 猜拳','跟手機猜拳，輸的人喝！',()=>{const h=pick(['✊石頭','✌️剪刀','🖐️布']);return '手機出：'+h+'\n你出什麼？贏了沒？'}],
+['king','👑 國王遊戲','抽到國王的人下指令！',()=>'👑 國王是：'+pick(partyNames())+'\n指令：'+pick(partyList('dare'))],
+['bomb','💣 數字炸彈','1–100藏炸彈，輪流猜',null],
+['most','👉 誰最有可能','唸題目數到3一起指！',()=>'👉 '+pick(partyList('most'))],
+['never','🙊 我從來沒有','做過的人喝！',()=>'🙊 '+pick(partyList('never'))],
+['charades','🎭 比手畫腳','一人看題比劃，其他人猜（60秒）',null],
+['poker','🃏 撲克抽牌','A最大、2最小',()=>{const s=pick(['♠️','♥️','♦️','♣️']);const r=pick(['A','2','3','4','5','6','7','8','9','10','J','Q','K']);return s+r}],
+['blackjack','🂡 21點','抽牌接近21點，爆掉輸',null]];
+const grid=document.getElementById('party-grid');
+PARTY_GAMES.forEach(g=>{const b=document.createElement('button');b.textContent=g[1];b.style.cssText='padding:12px 6px;border:0;border-radius:12px;background:#34495e;color:#fff;font-weight:bold;font-size:.98rem';b.onclick=()=>partyOpen(g);grid.appendChild(b)});
+let partyCurrent=null;
+function partyOpen(g){partyCurrent=g;document.getElementById('party-panel').style.display='block';document.getElementById('party-title').textContent=g[1];document.getElementById('party-desc').textContent=g[2];document.getElementById('party-result').textContent='準備好了嗎？';document.getElementById('party-extra').innerHTML='';
+ if(g[0]==='bomb'){partyBomb=1+Math.floor(Math.random()*100);partyBombRange=[1,100];document.getElementById('party-extra').innerHTML='<input id="bomb-guess" type="number" min="1" max="100" placeholder="猜1-100" style="width:100%;box-sizing:border-box;padding:12px;border-radius:10px;margin-bottom:8px">';document.getElementById('party-result').textContent='範圍 1 – 100，開始猜！'}
+ if(g[0]==='blackjack'){window._bj=[];document.getElementById('party-result').textContent='按開始抽第一張'}
+ document.getElementById('party-panel').scrollIntoView({behavior:'smooth',block:'center'})}
+function partyShow(txt,sync=true){document.getElementById('party-result').innerText=txt;if(sync&&typeof syncSend==='function')syncSend({game:'party',party:partyCurrent?partyCurrent[0]:'',text:txt})}
+function partyRemote(m){const g=PARTY_GAMES.find(x=>x[0]===m.party);if(g)partyOpen(g);document.getElementById('party-result').innerText=m.text||'';syncToast('🎉 '+m.name+' 玩了 '+(g?g[1]:'派對玩法'))}
+document.getElementById('party-go').onclick=()=>{if(!partyCurrent)return;const id=partyCurrent[0];
+ if(id==='bomb'){const v=+document.getElementById('bomb-guess').value;if(!v)return alert('輸入數字');if(v===partyBomb){partyShow('💥 BOOM！炸彈就是 '+v+'，猜中爆炸的人喝！');partyBomb=1+Math.floor(Math.random()*100);partyBombRange=[1,100]}else{if(v<partyBomb)partyBombRange[0]=Math.max(partyBombRange[0],v+1);else partyBombRange[1]=Math.min(partyBombRange[1],v-1);partyShow('沒爆！範圍縮小：'+partyBombRange[0]+' – '+partyBombRange[1])}return}
+ if(id==='charades'){const topic=pick(partyList('charades'));let t=60;partyShow('🎭 題目：'+topic+'\n⏰ 60秒',false);clearInterval(partyTimer);partyTimer=setInterval(()=>{t--;document.getElementById('party-result').innerText='🎭 題目：'+topic+'\n⏰ '+t+'秒';if(t<=0){clearInterval(partyTimer);partyShow('⏰ 時間到！題目是：'+topic)}},1000);return}
+ if(id==='blackjack'){const r=pick(['A','2','3','4','5','6','7','8','9','10','J','Q','K']);window._bj.push(r);let sum=0,aces=0;window._bj.forEach(x=>{if(x==='A'){aces++;sum+=11}else if('JQK'.includes(x))sum+=10;else sum+=+x});while(sum>21&&aces){sum-=10;aces--}partyShow('🂡 '+window._bj.join(' ')+'\n點數：'+sum+(sum>21?' 💥爆掉輸了！':sum===21?' 🏆21點！':'（再按抽一張）'));if(sum>=21)window._bj=[];return}
+ partyShow(partyCurrent[3]())};
+</script>
+</div>
+    </div>
+
+    <div id="canvas-container"></div>
+    <div id="debug-log">準備就緒...</div>
+
+    <div id="bottom-ui-container">
+        <div id="extract-ui">
+            <button class="btn-extract color-rb" onclick="extractDice('red')">拿紅</button>
+            <button class="btn-extract color-oe" onclick="extractDice('odd')">拿單</button>
+            <button class="btn-extract color-bs" onclick="extractDice('small')">拿小</button>
+            
+            <button class="btn-extract color-rb" onclick="extractDice('black')">拿黑</button>
+            <button class="btn-extract color-oe" onclick="extractDice('even')">拿雙</button>
+            <button class="btn-extract color-bs" onclick="extractDice('big')">拿大</button>
+        </div>
+
+        <div id="ui-layer">
+            <button class="btn-menu" onclick="backToMenu()">🔙 更換</button>
+            <button class="btn-shake" id="shake-btn" onclick="toggleRoll()">⚡ 搖骰</button>
+            <button class="btn-peek" id="peek-btn">👁️ 偷看</button>
+            <button class="btn-open" id="open-btn" onclick="toggleOpen()">🚨 開牌！</button>
+        </div>
+    </div>
+
+    <div id="scoreboard"></div>
+    <div id="result-overlay">
+        <div id="result-title"></div>
+        <div id="result-sub"></div>
+        <button id="restart-btn" onclick="restartRound(true)">🔄 再來一局</button>
+        <button id="result-close-btn" onclick="document.getElementById('result-overlay').style.display='none'">先看畫面</button>
+    </div>
+    <div id="room-bar"><span id="room-bar-text"></span><button onclick="showQrOverlay()">📱 QR</button></div>
+    <div id="sync-toast"></div>
+    <div id="qr-overlay" onclick="this.style.display='none'">
+        <div id="qr-overlay-title" style="font-size:1.3rem;font-weight:bold;"></div>
+        <div class="qr-big" id="qr-overlay-code"></div>
+        <div>朋友掃 QR Code 加入同一房（點任意處關閉）</div>
+    </div>
+    <div id="signature">蔡肯特製作 · v20261230-party1</div>
+
+    <script>
+        const THEME = {
+            diceBg: '#fdfdfd', dotNormal: '#111111', dotSpecial: '#e71c1c', 
+            metalness: 0.1, roughness: 0.15, bowlColor: '#f0ead6', bowlRimColor: '#40515e' 
+        };
+
+        let currentMode = 'cup'; 
+        let diceCount = 5;
+        let extractedCount = 0;
+        let gameState = 'idle';
+        // 連線吹牛/取骰輸贏判定：剩 0 顆判輸，最後一位還有骰子者獲勝
+        let myDiceLeft = null, roundActive = false, gameOverShown = false;
+        let announcedDead = new Set();
+        function remainingDice(){ return diceArray.filter(d=>!d.isExtracted).length; }
+        
+        let scene, camera, renderer, containerGroup, diceArray = [];
+        let cupState = 'closed'; 
+        let is3DInitialized = false;
+
+        let audioCtx;
+        function initAudio() {
+            if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+        }
+        function playClackSound() {
+            if (!audioCtx) return;
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.connect(gain); gain.connect(audioCtx.destination);
+            osc.type = 'square';
+            osc.frequency.setValueAtTime(600 + Math.random() * 400, audioCtx.currentTime);
+            osc.frequency.exponentialRampToValueAtTime(100, audioCtx.currentTime + 0.03);
+            gain.gain.setValueAtTime(0.2, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.02);
+            osc.start(); osc.stop(audioCtx.currentTime + 0.03);
+        }
+
+        function changeDice(delta) {
+            diceCount += delta;
+            if (diceCount < 1) diceCount = 1;
+            if (diceCount > 10) diceCount = 10;
+            document.getElementById('dice-count-display').innerText = diceCount;
+        }
+
+        function backToMenu() {
+            if (gameState !== 'idle') return;
+            document.getElementById('menu-screen').style.display = 'flex';
+            if (typeof updateRoomBar === 'function') updateRoomBar();
+            if (typeof renderMembers === 'function') renderMembers();
+            document.getElementById('ui-layer').style.display = 'none';
+            document.getElementById('extract-ui').style.display = 'none';
+            document.getElementById('debug-log').style.display = 'none';
+        }
+
+        function applyDiceStyle() {
+            const style = document.getElementById('dice-style').value;
+            if (style === 'plastic') {
+                THEME.diceBg = '#fcfcfc'; 
+                THEME.dotNormal = '#151515'; 
+                THEME.dotSpecial = '#e01515'; 
+                THEME.metalness = 0.05; 
+                THEME.roughness = 0.15; 
+            } else if (style === 'black') {
+                THEME.diceBg = '#1a1a1a';
+                THEME.dotNormal = '#ffffff';
+                THEME.dotSpecial = '#e74c3c';
+                THEME.metalness = 0.5;
+                THEME.roughness = 0.25;
+            }
+        }
+
+        function startGame() {
+            initAudio();
+            if (!applyingRemote) syncSend({game:'start', mode:document.getElementById('game-mode').value,
+                style:document.getElementById('dice-style').value, count:diceCount});
+            currentMode = document.getElementById('game-mode').value;
+            applyDiceStyle();
+            extractedCount = 0;
+            myDiceLeft = diceCount;
+            roundActive = (typeof syncRoom !== 'undefined' && !!syncRoom && currentMode !== 'bowl');
+            gameOverShown = false; announcedDead = new Set();
+            document.getElementById('result-overlay').style.display = 'none';
+            cupState = 'closed'; gameState = 'idle';
+            const sb = document.getElementById('shake-btn');
+            sb.innerText = "⚡ 搖骰"; sb.disabled = false;
+            document.getElementById('open-btn').innerText = "🚨 開牌！";
+
+            document.getElementById('menu-screen').style.display = 'none';
+            if (typeof updateRoomBar === 'function') updateRoomBar();
+            document.getElementById('ui-layer').style.display = 'flex';
+            document.getElementById('extract-ui').style.display = 'none';
+            document.getElementById('debug-log').style.display = 'block';
+
+            if (currentMode === 'bowl') {
+                document.getElementById('peek-btn').style.display = 'none';
+                document.getElementById('open-btn').style.display = 'none';
+            } else {
+                document.getElementById('peek-btn').style.display = 'block';
+                document.getElementById('open-btn').style.display = 'block';
+            }
+
+            if (!is3DInitialized) {
+                init3D();
+                requestPermissions();
+                is3DInitialized = true;
+            } else {
+                buildGameObjects();
+            }
+            if (typeof syncPresence === 'function' && syncRoom) {
+                const me = syncMembers.get(syncId);
+                if (me) me.diceLeft = myDiceLeft;
+                syncPresence('presence'); renderMembers();
+            }
+        }
+
+        function requestPermissions() {
+            if (typeof DeviceMotionEvent.requestPermission === 'function') {
+                DeviceMotionEvent.requestPermission().then(permissionState => {
+                    if (permissionState === 'granted') window.addEventListener('devicemotion', handleMotion);
+                }).catch(console.error);
+            } else {
+                window.addEventListener('devicemotion', handleMotion);
+            }
+
+            const peekBtn = document.getElementById('peek-btn');
+            const startPeek = () => { if(gameState === 'idle' && currentMode !== 'bowl') cupState = 'peeking'; };
+            const endPeek = () => { if(cupState === 'peeking') cupState = 'closed'; };
+            peekBtn.addEventListener('mousedown', startPeek);
+            peekBtn.addEventListener('touchstart', startPeek, {passive: true});
+            window.addEventListener('mouseup', endPeek);
+            window.addEventListener('touchend', endPeek, {passive: true});
+        }
+
+        function createDiceTexture(number) {
+            const canvas = document.createElement('canvas');
+            canvas.width = 256; canvas.height = 256;
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = THEME.diceBg; ctx.fillRect(0, 0, 256, 256);
+            
+            const color = (number === 1 || number === 4) ? THEME.dotSpecial : THEME.dotNormal;
+            
+            function drawDot(x, y, r) {
+                ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2);
+                ctx.fillStyle = color; ctx.fill();
+                ctx.beginPath(); ctx.arc(x - r*0.2, y - r*0.2, r*0.5, 0, Math.PI * 2);
+                ctx.fillStyle = 'rgba(255,255,255,0.2)'; ctx.fill();
+            }
+
+            const r = 26; 
+            if (number === 1) {
+                drawDot(128, 128, r * 1.8); 
+            } else if (number === 2) {
+                drawDot(64, 64, r); drawDot(192, 192, r);
+            } else if (number === 3) {
+                drawDot(64, 64, r); drawDot(128, 128, r); drawDot(192, 192, r);
+            } else if (number === 4) {
+                drawDot(64, 64, r); drawDot(64, 192, r); drawDot(192, 64, r); drawDot(192, 192, r);
+            } else if (number === 5) {
+                drawDot(64, 64, r); drawDot(64, 192, r); drawDot(128, 128, r); drawDot(192, 64, r); drawDot(192, 192, r);
+            } else if (number === 6) {
+                drawDot(64, 50, r); drawDot(64, 128, r); drawDot(64, 206, r);
+                drawDot(192, 50, r); drawDot(192, 128, r); drawDot(192, 206, r);
+            }
+            return new THREE.CanvasTexture(canvas);
+        }
+
+        function init3D() {
+            const container = document.getElementById('canvas-container');
+            scene = new THREE.Scene();
+            camera = new THREE.PerspectiveCamera(50, container.clientWidth / container.clientHeight, 0.1, 100);
+            camera.position.set(0, 17, 13); 
+            camera.lookAt(0, 0, 0);
+
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setSize(container.clientWidth, container.clientHeight);
+            renderer.shadowMap.enabled = true;
+            container.appendChild(renderer.domElement);
+
+            scene.add(new THREE.AmbientLight(0xffffff, 0.7));
+            const spotLight = new THREE.SpotLight(0xffffff, 1.0); 
+            spotLight.position.set(5, 25, 10); spotLight.castShadow = true;
+            scene.add(spotLight);
+
+            const floor = new THREE.Mesh(
+                new THREE.PlaneGeometry(50, 50),
+                new THREE.MeshStandardMaterial({ color: 0x3e2723, roughness: 0.9 })
+            );
+            floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true;
+            scene.add(floor);
+
+            buildGameObjects();
+            animate();
+        }
+
+        function buildGameObjects() {
+            if (containerGroup) scene.remove(containerGroup);
+            diceArray.forEach(d => scene.remove(d.mesh));
+            diceArray = [];
+            extractedCount = 0;
+
+            containerGroup = new THREE.Group();
+
+            if (currentMode === 'cup' || currentMode === 'extract') {
+                const cupGeo = new THREE.CylinderGeometry(4.5, 5, 7.5, 32, 1, true); 
+                const cupMat = new THREE.MeshStandardMaterial({ color: 0x111111, side: THREE.DoubleSide, roughness: 0.4 });
+                const cupBody = new THREE.Mesh(cupGeo, cupMat);
+                const capGeo = new THREE.CircleGeometry(4.5, 32);
+                const capMesh = new THREE.Mesh(capGeo, cupMat);
+                capMesh.rotation.x = -Math.PI / 2; capMesh.position.y = 3.75;
+                cupBody.castShadow = true;
+                containerGroup.add(cupBody); containerGroup.add(capMesh);
+                containerGroup.position.y = 3.75;
+            } else if (currentMode === 'bowl') {
+                const bowlGeo = new THREE.SphereGeometry(6, 32, 16, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2);
+                const bowlMat = new THREE.MeshStandardMaterial({ color: THEME.bowlColor, side: THREE.DoubleSide, roughness: 0.15, metalness: 0.05 });
+                const bowlMesh = new THREE.Mesh(bowlGeo, bowlMat);
+                bowlMesh.scale.set(1.2, 0.6, 1.2); bowlMesh.position.y = 3.6; 
+                bowlMesh.castShadow = true; bowlMesh.receiveShadow = true;
+                containerGroup.add(bowlMesh);
+
+                const rimGeo = new THREE.TorusGeometry(6, 0.25, 16, 32);
+                const rimMat = new THREE.MeshStandardMaterial({ color: THEME.bowlRimColor, roughness: 0.3, metalness: 0.05 });
+                const rimMesh = new THREE.Mesh(rimGeo, rimMat);
+                rimMesh.rotation.x = Math.PI / 2; rimMesh.scale.set(1.2, 1.2, 1.2); rimMesh.position.y = 3.6; 
+                containerGroup.add(rimMesh);
+                containerGroup.position.y = 0;
+            }
+            scene.add(containerGroup);
+
+            const diceGeo = new THREE.RoundedBoxGeometry(1.4, 1.4, 1.4, 6, 0.35);
+            const materials = [1,2,3,4,5,6].map(i => new THREE.MeshStandardMaterial({ map: createDiceTexture(i), roughness: THEME.roughness, metalness: THEME.metalness }));
+
+            for(let i = 0; i < diceCount; i++) {
+                const mesh = new THREE.Mesh(diceGeo, materials);
+                mesh.rotation.order = 'YXZ'; 
+                
+                let angle = 0, radius = 0;
+                if (diceCount === 1) { radius = 0; } 
+                else if (diceCount <= 6) { radius = 1.4; angle = (i / diceCount) * Math.PI * 2; } 
+                else {
+                    if (i < 3) { radius = 0.8; angle = (i / 3) * Math.PI * 2; } 
+                    else { radius = 2.2; angle = ((i - 3) / (diceCount - 3)) * Math.PI * 2; }
+                }
+
+                let baseX = Math.cos(angle) * radius; let baseZ = Math.sin(angle) * radius;
+
+                mesh.position.set(baseX, 0.75, baseZ);
+                mesh.castShadow = true;
+                scene.add(mesh);
+                
+                diceArray.push({
+                    mesh: mesh,
+                    basePos: { x: baseX, z: baseZ },
+                    spinVel: new THREE.Vector3(),
+                    startRot: new THREE.Euler(), targetRot: new THREE.Euler(),
+                    startPos: new THREE.Vector3(), targetPos: new THREE.Vector3(),
+                    stopFrames: 0, stopDuration: 0, isStopped: true,
+                    isExtracted: false, faceValue: 1 
+                });
+            }
+        }
+
+        let lastX = 0, lastY = 0, lastZ = 0;
+        function handleMotion(event) {
+            let acc = event.accelerationIncludingGravity;
+            if (!acc || !acc.x) return;
+            let delta = Math.abs(acc.x - lastX) + Math.abs(acc.y - lastY) + Math.abs(acc.z - lastZ);
+            if (delta > 30) toggleRoll();
+            lastX = acc.x; lastY = acc.y; lastZ = acc.z;
+        }
+
+        function toggleRoll() {
+            if (gameState === 'idle') {
+                let remaining = diceArray.filter(d => !d.isExtracted).length;
+                if (remaining === 0) {
+                    if (typeof syncRoom !== 'undefined' && syncRoom && currentMode !== 'bowl') {
+                        if (typeof checkWin === 'function') checkWin();
+                        return;
+                    }
+                    if(confirm("骰子已全部取出，要重新開始嗎？")) buildGameObjects();
+                    return;
+                }
+                startRolling();
+            } else if (gameState === 'rolling') {
+                stopRolling();
+            }
+        }
+
+        function startRolling() {
+            initAudio();
+            if (!applyingRemote) syncSend({game:'rollStart', mode:currentMode, count:diceArray.filter(d=>!d.isExtracted).length});
+            gameState = 'rolling';
+            cupState = 'closed'; 
+            document.getElementById('extract-ui').style.display = 'none'; 
+            document.getElementById('shake-btn').innerText = "🛑 停止";
+            document.getElementById('debug-log').innerText = "瘋狂搖晃中... (請按停止)";
+            if(navigator.vibrate) navigator.vibrate(50); 
+
+            diceArray.forEach(dice => {
+                if(!dice.isExtracted) {
+                    dice.spinVel.set((Math.random()-0.5)*1.5, (Math.random()-0.5)*1.5, (Math.random()-0.5)*1.5);
+                }
+            });
+        }
+
+        function stopRolling(presetValues) {
+            if (!applyingRemote && syncRoom) {
+                const remaining = diceArray.filter(d=>!d.isExtracted).length;
+                if (currentMode === 'bowl') {
+                    const vals = Array.from({length:remaining},()=>Math.floor(Math.random()*6)+1);
+                    syncSend({game:'rollStop', mode:currentMode, vals:vals, count:vals.length});
+                    presetValues = vals.slice();
+                } else {
+                    // 吹牛/取骰：各搖各的，只通知顆數，不傳點數
+                    syncSend({game:'rollStop', mode:currentMode, count:remaining});
+                }
+            }
+            gameState = 'stopping';
+            const shakeBtn = document.getElementById('shake-btn');
+            shakeBtn.innerText = "⏳ 結算中..."; shakeBtn.disabled = true;
+            if(navigator.vibrate) navigator.vibrate([80, 50]); 
+
+            const rotations = {
+                1: {x: 0, z: Math.PI/2},   2: {x: 0, z: -Math.PI/2},  
+                3: {x: 0, z: 0},           4: {x: Math.PI, z: 0},     
+                5: {x: -Math.PI/2, z: 0},  6: {x: Math.PI/2, z: 0}    
+            };
+
+            diceArray.forEach(dice => {
+                if(!dice.isExtracted) {
+                    const result = (presetValues && presetValues.length) ? presetValues.shift() : Math.floor(Math.random() * 6) + 1;
+                    dice.faceValue = result; 
+                    
+                    const base = rotations[result];
+                    const finalY = Math.random() * Math.PI * 2; 
+
+                    dice.startRot.copy(dice.mesh.rotation);
+                    
+                    let signX = Math.sign(dice.spinVel.x) || 1; let signY = Math.sign(dice.spinVel.y) || 1; let signZ = Math.sign(dice.spinVel.z) || 1;
+                    let extraSpinsX = (Math.floor(Math.random() * 3) + 2) * signX;
+                    let extraSpinsY = (Math.floor(Math.random() * 3) + 2) * signY;
+                    let extraSpinsZ = (Math.floor(Math.random() * 3) + 2) * signZ;
+
+                    let targetX = base.x + Math.round((dice.startRot.x - base.x)/(Math.PI*2)) * Math.PI*2;
+                    let targetY = finalY + Math.round((dice.startRot.y - finalY)/(Math.PI*2)) * Math.PI*2;
+                    let targetZ = base.z + Math.round((dice.startRot.z - base.z)/(Math.PI*2)) * Math.PI*2;
+
+                    dice.targetRot.set(targetX + extraSpinsX*Math.PI*2, targetY + extraSpinsY*Math.PI*2, targetZ + extraSpinsZ*Math.PI*2);
+
+                    dice.startPos.copy(dice.mesh.position);
+                    dice.targetPos.set(dice.basePos.x + (Math.random()*0.4 - 0.2), 0.75, dice.basePos.z + (Math.random()*0.4 - 0.2));
+
+                    dice.stopDuration = Math.floor(60 + Math.random() * 90);
+                    dice.stopFrames = 0; dice.isStopped = false;
+                }
+            });
+        }
+
+        function toggleOpen() {
+            if(gameState !== 'idle' || currentMode === 'bowl') return;
+            cupState = (cupState === 'open') ? 'closed' : 'open';
+            document.getElementById('open-btn').innerText = (cupState === 'open') ? "蓋上骰鐘" : "🚨 開牌！";
+            
+            if(currentMode === 'extract' || currentMode === 'cup') {
+                document.getElementById('extract-ui').style.display = (cupState === 'open') ? 'grid' : 'none';
+            }
+            if (!applyingRemote) syncSend({game:'open', mode:currentMode, open:cupState==='open',
+                vals:diceArray.filter(d=>!d.isExtracted).map(d=>d.faceValue)});
+            if (cupState === 'open') showValuesLog();
+        }
+        function showValuesLog() {
+            const vals = diceArray.filter(d=>!d.isExtracted).map(d=>d.faceValue);
+            if (vals.length) document.getElementById('debug-log').innerText =
+                '🎲 點數：' + vals.join('、') + '（共 ' + vals.reduce((a,b)=>a+b,0) + ' 點）';
+        }
+
+        function extractDice(type) {
+            if(gameState !== 'idle') return;
+            let matched = 0;
+            
+            diceArray.forEach(dice => {
+                if(!dice.isExtracted) {
+                    let val = dice.faceValue;
+                    let isMatch = false;
+                    if(type === 'red' && (val === 1 || val === 4)) isMatch = true;
+                    if(type === 'black' && [2,3,5,6].includes(val)) isMatch = true;
+                    if(type === 'odd' && val % 2 !== 0) isMatch = true;
+                    if(type === 'even' && val % 2 === 0) isMatch = true;
+                    if(type === 'small' && val <= 3) isMatch = true;
+                    if(type === 'big' && val >= 4) isMatch = true;
+
+                    if(isMatch) {
+                        dice.isExtracted = true;
+                        
+                        let spacing = 1.6;
+                        let startX = -((diceCount - 1) * spacing) / 2;
+                        
+                        dice.startPos.copy(dice.mesh.position);
+                        dice.targetPos.set(startX + extractedCount * spacing, 0.75, 5.5); 
+                        
+                        dice.startRot.copy(dice.mesh.rotation);
+                        dice.targetRot.copy(dice.mesh.rotation);
+
+                        dice.isStopped = false; 
+                        dice.stopFrames = 0;
+                        dice.stopDuration = 30; 
+                        
+                        extractedCount++;
+                        matched++;
+                    }
+                }
+            });
+
+            if(matched > 0) {
+                 playClackSound();
+                 myDiceLeft = remainingDice();
+                 if (!applyingRemote) syncSend({game:'extract', mode:currentMode, type:type,
+                     matched:matched, remaining:myDiceLeft, diceLeft:myDiceLeft});
+                 if (typeof syncRoom !== 'undefined' && syncRoom) {
+                     const me = syncMembers.get(syncId);
+                     if (me) me.diceLeft = myDiceLeft;
+                     syncPresence('presence'); renderMembers();
+                     if (currentMode !== 'bowl') checkWin();
+                 }
+                 if(myDiceLeft === 0) {
+                     document.getElementById('debug-log').innerText = "骰子全部拿掉，剩 0 顆！";
+                 }
+            } else {
+                 if (!applyingRemote) alert("場上沒有符合條件的骰子喔！");
+            }
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+
+            if (gameState === 'rolling') {
+                if (currentMode !== 'bowl') {
+                    containerGroup.position.x = (Math.random() - 0.5) * 1.5;
+                    containerGroup.position.z = (Math.random() - 0.5) * 1.5;
+                }
+                
+                diceArray.forEach(dice => {
+                    if(!dice.isExtracted) {
+                        dice.mesh.rotation.x += dice.spinVel.x; dice.mesh.rotation.y += dice.spinVel.y; dice.mesh.rotation.z += dice.spinVel.z;
+                        let limit = currentMode === 'bowl' ? 1.5 : 0.5;
+                        dice.mesh.position.x = dice.basePos.x + (Math.random() - 0.5) * limit;
+                        dice.mesh.position.z = dice.basePos.z + (Math.random() - 0.5) * limit;
+                        dice.mesh.position.y = 0.75 + Math.random() * 2.5;
+
+                        if (Math.random() < 0.1) { playClackSound(); if(navigator.vibrate) navigator.vibrate(10); }
+                    }
+                });
+
+            } else {
+                let allStopped = true;
+                
+                if (gameState === 'stopping' && currentMode !== 'bowl') {
+                    containerGroup.position.set(0, 3.75, 0); 
+                }
+
+                diceArray.forEach(dice => {
+                    if (!dice.isStopped) {
+                        dice.stopFrames++;
+                        let t = dice.stopFrames / dice.stopDuration;
+                        
+                        if (t >= 1) {
+                            t = 1; dice.isStopped = true;
+                            if(gameState === 'stopping') { playClackSound(); if(navigator.vibrate) navigator.vibrate(20); }
+                        } else {
+                            allStopped = false;
+                        }
+
+                        let ease = 1 - Math.pow(1 - t, 3);
+                        dice.mesh.rotation.x = dice.startRot.x + (dice.targetRot.x - dice.startRot.x) * ease;
+                        dice.mesh.rotation.y = dice.startRot.y + (dice.targetRot.y - dice.startRot.y) * ease;
+                        dice.mesh.rotation.z = dice.startRot.z + (dice.targetRot.z - dice.startRot.z) * ease;
+
+                        let bounce = (gameState === 'stopping' && !dice.isExtracted) ? Math.abs(Math.sin(t * Math.PI * 6)) * (1 - ease) * 1.5 : 0;
+                        dice.mesh.position.x = dice.startPos.x + (dice.targetPos.x - dice.startPos.x) * ease;
+                        dice.mesh.position.z = dice.startPos.z + (dice.targetPos.z - dice.startPos.z) * ease;
+                        dice.mesh.position.y = dice.startPos.y + (dice.targetPos.y - dice.startPos.y) * ease + bounce;
+
+                        if (gameState === 'stopping' && t < 0.9 && Math.random() < (1-ease)*0.1) playClackSound();
+                    }
+                });
+
+                if (gameState === 'stopping' && allStopped) {
+                    gameState = 'idle';
+                    let shakeBtn = document.getElementById('shake-btn');
+                    shakeBtn.innerText = "⚡ 搖骰"; shakeBtn.disabled = false;
+                    document.getElementById('debug-log').innerText = "已就緒";
+                    if (currentMode === 'bowl') showValuesLog();
+                }
+            }
+
+            if (gameState === 'idle' && currentMode !== 'bowl') {
+                let targetY = 3.75; let targetRotX = 0; let targetZ = 0;
+                if (cupState === 'peeking') {
+                    targetY = 9.5; targetRotX = -0.7; targetZ = -3.5;     
+                } else if (cupState === 'open') {
+                    targetY = 20;
+                }
+                containerGroup.position.y += (targetY - containerGroup.position.y) * 0.15;
+                containerGroup.position.z += (targetZ - containerGroup.position.z) * 0.15;
+                containerGroup.rotation.x += (targetRotX - containerGroup.rotation.x) * 0.15;
+            }
+
+            renderer.render(scene, camera);
+        }
+
+        window.addEventListener('resize', () => {
+            if(!camera) return;
+            const container = document.getElementById('canvas-container');
+            camera.aspect = container.clientWidth / container.clientHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(container.clientWidth, container.clientHeight);
+        });
+
+        // ===== 👥 連線同步（MQTT 公共 broker，免註冊；沿用派對小遊戲方式）=====
+        const SYNC_BROKER = "wss://broker.emqx.io:8084/mqtt";
+        const APP_VERSION='v20261230-party1';
+        let syncClient=null, syncRoom="", syncId="p"+Math.random().toString(36).slice(2,10);
+        let syncMembers=new Map(), syncSeen=new Set(), syncHeartbeat=null, syncPrune=null;
+        let applyingRemote=false, syncJoinedAt=0;
+        const $id = id => document.getElementById(id);
+        function escHtml(t){return String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+        function roomLink(){return location.origin+location.pathname+"?v="+APP_VERSION+(syncRoom?"&room="+syncRoom:"")}
+        function makeQr(el,text,size){el.innerHTML="";try{new QRCode(el,{text,width:size||170,height:size||170})}catch(e){}}
+        function syncToast(msg){const t=$id('sync-toast');t.textContent=msg;t.style.display='block';
+            clearTimeout(syncToast._t);syncToast._t=setTimeout(()=>t.style.display='none',4500)}
+        function myName(){return $id('my-name').value.trim()||"玩家"}
+        function syncSend(obj){
+            if(!syncClient||!syncRoom||applyingRemote)return;
+            const msg={diceLeft:myDiceLeft,...obj,kind:"event",ver:APP_VERSION,id:syncId,joined:syncJoinedAt,name:myName(),
+                eid:syncId+"-"+Date.now()+"-"+Math.random().toString(36).slice(2,7),ts:Date.now()};
+            syncSeen.add(msg.eid);
+            try{syncClient.publish("kentpartydice/v1/"+syncRoom,JSON.stringify(msg),{qos:0})}catch(e){}
+        }
+        function syncPresence(kind){
+            if(!syncClient||!syncRoom)return;
+            const msg={kind:kind||"presence",ver:APP_VERSION,id:syncId,joined:syncJoinedAt,name:myName(),
+                diceLeft:myDiceLeft,mode:currentMode,roundActive:roundActive,ts:Date.now()};
+            try{syncClient.publish("kentpartydice/v1/"+syncRoom,JSON.stringify(msg),{qos:0})}catch(e){}
+        }
+        function updateRoomBar(){
+            const inMenu=document.getElementById('menu-screen').style.display!=='none';
+            document.getElementById('room-bar').style.display=(syncRoom&&!inMenu)?'flex':'none';
+        }
+        function renderMembers(){
+            const now=Date.now();
+            for(const[k,v]of syncMembers) if(now-v.ts>11000) syncMembers.delete(k);
+            const list=[...syncMembers.entries()].sort((a,b)=>(a[1].joined-b[1].joined)||(a[0]<b[0]?-1:1));
+            const label=([id,v])=>(id===syncId?"🟢 ":"👤 ")+escHtml(v.name)+
+                (v.diceLeft==null?"":(v.diceLeft<=0?" 💀剩0顆":` 🎲剩${v.diceLeft}顆`));
+            $id('room-members').innerHTML=list.map(label).join("　");
+            const inMenu=$id('menu-screen').style.display!=='none';
+            const board=$id('scoreboard');
+            if(syncRoom&&!inMenu&&list.length){
+                board.innerHTML=list.map(label).join("<br>");
+                board.style.display='block';
+            } else board.style.display='none';
+            if(syncRoom){
+                $id('room-status').innerHTML=`🏠 房號 <b style="font-size:24px;letter-spacing:2px">${syncRoom}</b>・目前 ${list.length} 人在房間<br><span style="font-size:14px;opacity:.9">朋友掃下面 QR Code 或輸入房號就能加入同步玩</span>`;
+                $id('room-bar-text').textContent=`🏠 ${syncRoom}・${list.length}人`;
+                updateRoomBar();
+            } else { updateRoomBar(); }
+        }
+        function checkWin(){
+            if(!syncRoom||currentMode==='bowl'||!roundActive||gameOverShown)return;
+            const players=[...syncMembers.entries()]
+                .filter(([,v])=>v.diceLeft!=null&&!isNaN(+v.diceLeft));
+            if(players.length<2)return;
+            const alive=players.filter(([,v])=>+v.diceLeft>0);
+            const dead=players.filter(([,v])=>+v.diceLeft<=0);
+            if(!dead.length)return;
+            if(alive.length>1){
+                dead.forEach(([id,v])=>{
+                    if(!announcedDead.has(id)){announcedDead.add(id);
+                        syncToast(`💀 ${v.name} 骰子剩 0 顆，輸了出局！`)}
+                });
+                return;
+            }
+            if(alive.length!==1)return;
+            gameOverShown=true; roundActive=false;
+            const [winId,win]=alive[0];
+            const iWin=winId===syncId;
+            const me=syncMembers.get(syncId);
+            const iLose=me&&me.diceLeft!=null&&+me.diceLeft<=0;
+            $id('result-title').textContent=iWin?"🏆 你贏了！":(iLose?"💀 你輸了！":`🏆 ${win.name} 贏了！`);
+            $id('result-sub').innerHTML=
+                dead.map(([,v])=>`💀 ${escHtml(v.name)} 骰子全部拿掉（剩 0 顆），輸了`).join("<br>")+
+                `<br>🏆 ${escHtml(win.name)} 還剩 ${+win.diceLeft} 顆，獲勝！`;
+            $id('result-overlay').style.display='flex';
+            if(navigator.vibrate)navigator.vibrate(iWin?[120,60,120,60,250]:[300,80,300]);
+            renderMembers();
+        }
+        function restartRound(send){
+            if(send)syncSend({game:'restart',mode:currentMode,
+                style:$id('dice-style').value,count:diceCount,diceLeft:diceCount});
+            $id('result-overlay').style.display='none';
+            gameState='idle'; cupState='closed';
+            startGame();
+            syncToast("🔄 再來一局！骰子已重置");
+        }
+        function ensureStarted(m){
+            const mode=m.mode||currentMode, count=Math.min(10,Math.max(1,+m.count||diceCount));
+            const inMenu=$id('menu-screen').style.display!=='none';
+            if(inMenu||mode!==currentMode||count!==diceCount||(m.style&&m.style!==$id('dice-style').value)){
+                $id('game-mode').value=mode; if(m.style)$id('dice-style').value=m.style;
+                diceCount=count; $id('dice-count-display').innerText=count;
+                startGame();
+            }
+        }
+        function applyRemote(m){
+            if(m.id===syncId)return;
+            if(m.kind==="presence"||m.kind==="hello"){
+                const old=syncMembers.get(m.id);
+                syncMembers.set(m.id,{name:m.name||"玩家",ts:Date.now(),
+                    diceLeft:(m.diceLeft==null?(old?old.diceLeft:null):+m.diceLeft),
+                    joined:(+m.joined>0?+m.joined:(old?old.joined:Date.now()))});
+                if(m.ver&&m.ver!==APP_VERSION)syncToast(`⚠️ ${m.name} 是舊版，請他重新整理頁面`);
+                if(m.kind==="hello"){syncPresence("presence");syncToast(`👋 ${m.name} 加入房間了！`)}
+                renderMembers();checkWin();return;
+            }
+            if(m.kind==="leave"){syncMembers.delete(m.id);renderMembers();syncToast(`👋 ${m.name} 離開房間`);return}
+            if(m.kind!=="event"||!m.eid||syncSeen.has(m.eid))return;
+            syncSeen.add(m.eid); if(syncSeen.size>300)syncSeen=new Set([...syncSeen].slice(-150));
+            const old=syncMembers.get(m.id);
+            const dl=(m.remaining!=null?+m.remaining:(m.diceLeft!=null?+m.diceLeft:
+                (m.game==='start'||m.game==='restart'?+m.count:
+                (m.game==='open'&&Array.isArray(m.vals)?m.vals.length:
+                ((m.game==='rollStart'||m.game==='rollStop')&&m.mode!=='bowl'&&m.count!=null?+m.count:
+                (old?old.diceLeft:null))))));
+            syncMembers.set(m.id,{name:m.name||"玩家",ts:Date.now(),diceLeft:dl,
+                joined:(+m.joined>0?+m.joined:(old?old.joined:Date.now()))});
+            renderMembers();
+            applyingRemote=true;
+            try{
+                if(m.game==="start"){if(gameState==='idle')ensureStarted(m);syncToast(`🎲 ${m.name} 開局了！`)}
+                else if(m.game==="restart"){
+                    if(m.mode)$id('game-mode').value=m.mode;
+                    if(m.style)$id('dice-style').value=m.style;
+                    if(m.count){diceCount=Math.min(10,Math.max(1,+m.count));
+                        $id('dice-count-display').innerText=diceCount}
+                    restartRound(false);
+                }
+                else if(m.game==="rollStart"){
+                    if(m.mode!=='bowl'||currentMode!=='bowl'){syncToast(`⚡ ${m.name} 搖骰中…`)}
+                    else{ensureStarted(m);
+                        if(gameState==='idle'){startRolling();syncToast(`⚡ ${m.name} 搖骰中…`)}}
+                }
+                else if(m.game==="rollStop"){
+                    if(m.mode!=='bowl'||currentMode!=='bowl'){
+                        syncToast(`🎲 ${m.name} 已停骰 ${+m.count||0} 顆（開牌看點數）`);
+                    }else{
+                        ensureStarted(m);
+                        const vals=(Array.isArray(m.vals)?m.vals:[]).map(v=>Math.min(6,Math.max(1,+v||1)));
+                        if(gameState==='idle')startRolling();
+                        if(gameState==='rolling'){
+                            stopRolling(vals.slice());
+                            syncToast(`🎲 ${m.name} 擲了 ${vals.length} 顆：${vals.join('、')}`);
+                            if(navigator.vibrate)navigator.vibrate(120);
+                        }
+                    }
+                }
+                else if(m.game==="open"){
+                    if(m.open&&Array.isArray(m.vals))
+                        syncToast(`🚨 ${m.name} 開牌！點數：${m.vals.join('、')}`);
+                    else if(!m.open)syncToast(`🙈 ${m.name} 蓋上骰鐘`);
+                }
+                else if(m.game==="party"){partyRemote(m)}
+                else if(m.game==="extract"){
+                    const left=(m.remaining!=null?+m.remaining:(m.diceLeft!=null?+m.diceLeft:null));
+                    syncToast(left==null?`🎯 ${m.name} 取骰！`:
+                        (left<=0?`💀 ${m.name} 骰子全部拿掉，剩 0 顆！`:`🎯 ${m.name} 取骰，剩 ${left} 顆`));
+                }
+            }finally{applyingRemote=false}
+            renderMembers();checkWin();
+        }
+        function createRoom(){
+            const chars="ABCDEFGHJKMNPQRSTUVWXYZ23456789";let code="";
+            for(let i=0;i<6;i++)code+=chars[Math.floor(Math.random()*chars.length)];
+            $id('room-code-input').value=code;joinRoom(code);
+        }
+        function joinRoom(code){
+            const name=$id('my-name').value.trim();
+            if(!name){$id('room-status').textContent="✏️ 先輸入你的名字，再開房/加入喔！";$id('my-name').focus();return}
+            localStorage.setItem("dice18dName",name);
+            code=String(code||"").trim().toUpperCase().replace(/[^A-Z0-9]/g,"");
+            if(code.length<4){$id('room-status').textContent="房號至少 4 碼喔！";return}
+            if(typeof mqtt==="undefined"){$id('room-status').textContent="⚠️ 連線元件載入失敗，請重新整理再試（單機仍可玩）";return}
+            leaveRoom(true);
+            syncRoom=code;syncMembers=new Map();syncJoinedAt=Date.now();
+            syncMembers.set(syncId,{name,ts:Date.now(),joined:syncJoinedAt,diceLeft:myDiceLeft});
+            $id('room-status').textContent="🔄 連線中…房號 "+code;
+            $id('leave-room-btn').style.display='block';$id('copy-room-btn').style.display='block';
+            $id('room-qr').style.display='block';makeQr($id('room-qr'),roomLink());
+            history.replaceState(null,"",roomLink());
+            syncClient=mqtt.connect(SYNC_BROKER,{connectTimeout:8000,reconnectPeriod:2000,keepalive:30,
+                clientId:"kentpartydice-"+syncId+"-"+Math.random().toString(36).slice(2,7)});
+            syncClient.on("connect",()=>{
+                syncClient.subscribe("kentpartydice/v1/"+syncRoom,err=>{
+                    if(err){$id('room-status').textContent="⚠️ 加入房間失敗，請再試一次";return}
+                    syncPresence("hello");renderMembers();
+                    syncToast(`🏠 已進入房間 ${syncRoom}，分享 QR 給朋友一起玩！`);
+                });
+            });
+            syncClient.on("message",(topic,payload)=>{
+                try{applyRemote(JSON.parse(payload.toString()))}catch(e){}
+            });
+            syncClient.on("reconnect",()=>{if(syncRoom)$id('room-status').textContent="🔄 連線中斷，重新連線中…房號 "+syncRoom});
+            syncClient.on("error",()=>{if(syncRoom)$id('room-status').textContent="⚠️ 連線有問題，自動重連中…（單機遊戲仍可玩）"});
+            clearInterval(syncHeartbeat);clearInterval(syncPrune);
+            syncHeartbeat=setInterval(()=>{syncPresence("presence");
+                const me=syncMembers.get(syncId);if(me){me.ts=Date.now();me.name=myName();me.diceLeft=myDiceLeft}},4000);
+            syncPrune=setInterval(renderMembers,5000);
+            renderMembers();
+        }
+        function leaveRoom(silent){
+            if(syncClient){try{syncPresence("leave");syncClient.end(true)}catch(e){}syncClient=null}
+            clearInterval(syncHeartbeat);clearInterval(syncPrune);
+            syncRoom="";syncMembers=new Map();roundActive=false;
+            $id('scoreboard').style.display='none';$id('result-overlay').style.display='none';
+            $id('room-members').innerHTML="";$id('room-qr').style.display='none';
+            $id('leave-room-btn').style.display='none';$id('copy-room-btn').style.display='none';
+            updateRoomBar();
+            if(!silent){$id('room-status').textContent="目前：單機模式";history.replaceState(null,"",location.pathname)}
+        }
+        async function copyRoomLink(){
+            try{await navigator.clipboard.writeText(roomLink());
+                $id('copy-room-btn').textContent="✅ 房間連結已複製，貼到 LINE 群組吧！"}
+            catch(e){prompt("複製房間連結分享給朋友：",roomLink())}
+        }
+        function showQrOverlay(){
+            if(!syncRoom)return;
+            $id('qr-overlay-title').textContent="🏠 房號 "+syncRoom;
+            makeQr($id('qr-overlay-code'),roomLink(),220);
+            $id('qr-overlay').style.display='flex';
+        }
+        window.addEventListener("beforeunload",()=>syncPresence("leave"));
+        (function(){
+            const saved=localStorage.getItem("dice18dName")||localStorage.getItem("partyName")||"";
+            if(saved)$id('my-name').value=saved;
+            const code=new URLSearchParams(location.search).get("room");
+            if(code){$id('room-code-input').value=code.toUpperCase();
+                if(saved)joinRoom(code);
+                else $id('room-status').innerHTML=`🏠 朋友邀請你進房間 <b>${escHtml(code.toUpperCase())}</b><br>輸入你的名字後按「加入」就能同步玩！`;
+            }
+        })();
+    </script>
+</body>
+</html>
