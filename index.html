@@ -120,7 +120,7 @@
     <div id="menu-screen">
         <div class="menu-box">
             <h1>🍻 派對骰子中心</h1>
-            <div id="app-version" style="opacity:.65;font-size:.85rem;margin-top:-6px;">版本 v20261230-party5（18D＋派對小遊戲合併版）</div>
+            <div id="app-version" style="opacity:.65;font-size:.85rem;margin-top:-6px;">版本 v20261230-party6（18D＋派對小遊戲合併版）</div>
             
             <div class="setting-group">
                 <label>選擇遊戲模式：</label>
@@ -539,7 +539,7 @@ partyGoBtn.onclick=()=>{if(!partyCurrent)return;const id=partyCurrent[0];if(id==
 
         <div id="ui-layer">
             <button class="btn-menu" onclick="backToMenu()">🔙 更換</button>
-            <button class="btn-shake" id="shake-btn" onclick="toggleRoll()">⚡ 搖骰</button>
+            <button class="btn-shake" id="shake-btn">⚡ 搖骰</button>
             <button class="btn-peek" id="peek-btn">👁️ 偷看</button>
             <button class="btn-open" id="open-btn" onclick="toggleOpen()">🚨 開牌！</button>
         </div>
@@ -559,7 +559,7 @@ partyGoBtn.onclick=()=>{if(!partyCurrent)return;const id=partyCurrent[0];if(id==
         <div class="qr-big" id="qr-overlay-code"></div>
         <div>朋友掃 QR Code 加入同一房（點任意處關閉）</div>
     </div>
-    <div id="signature">蔡肯特製作 · v20261230-party5</div>
+    <div id="signature">蔡肯特製作 · v20261230-party6</div>
 
     <script>
         const THEME = {
@@ -596,6 +596,25 @@ partyGoBtn.onclick=()=>{if(!partyCurrent)return;const id=partyCurrent[0];if(id==
             gain.gain.setValueAtTime(0.2, audioCtx.currentTime);
             gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.02);
             osc.start(); osc.stop(audioCtx.currentTime + 0.03);
+        }
+
+        // 震動回饋：舊版搖動中只 vibrate(10) 又被每幀連續呼叫互相取消，幾乎無感。
+        // 改成固定節奏震（90ms/200ms），開始、停止、落定各有不同震法；不支援就靜默略過。
+        function buzz(pattern) {
+            try { if (navigator.vibrate) navigator.vibrate(pattern); } catch (e) {}
+        }
+        let rollBuzzTimer = null;
+        let localRoll = false;      // 這次搖骰是不是本機觸發（遠端同步不震別人的手機）
+        let motionRolling = false;  // 搖手機觸發：持續搖就持續轉，停搖約 0.8 秒自動停
+        let lastShakeAt = 0;
+        let rollStartedAt = 0;
+        function startRollBuzz() {
+            stopRollBuzz();
+            buzz([90, 40, 90]);
+            rollBuzzTimer = setInterval(() => { buzz(90); playClackSound(); }, 200);
+        }
+        function stopRollBuzz() {
+            if (rollBuzzTimer) { clearInterval(rollBuzzTimer); rollBuzzTimer = null; }
         }
 
         function changeDice(delta) {
@@ -826,16 +845,34 @@ partyGoBtn.onclick=()=>{if(!partyCurrent)return;const id=partyCurrent[0];if(id==
         let lastX = 0, lastY = 0, lastZ = 0;
         function handleMotion(event) {
             let acc = event.accelerationIncludingGravity;
-            if (!acc || !acc.x) return;
+            if (!acc || acc.x === null) return;
             let delta = Math.abs(acc.x - lastX) + Math.abs(acc.y - lastY) + Math.abs(acc.z - lastZ);
-            if (delta > 30) toggleRoll();
             lastX = acc.x; lastY = acc.y; lastZ = acc.z;
+            if (delta <= 25) return;
+            const now = Date.now();
+            if (gameState === 'idle') {
+                // 搖一下開始；之後持續搖就持續轉（不再連續觸發開/停互相打架）
+                motionRolling = true;
+                lastShakeAt = now;
+                toggleRoll();
+            } else if (gameState === 'rolling' && motionRolling) {
+                lastShakeAt = now; // 還在搖，延後自動停止
+            }
         }
+        // 搖手機模式：停搖約 0.8 秒才算停止，自動結算
+        setInterval(() => {
+            if (motionRolling && gameState === 'rolling' &&
+                Date.now() - lastShakeAt > 800 && Date.now() - rollStartedAt > 700) {
+                motionRolling = false;
+                stopRolling();
+            }
+        }, 150);
 
         function toggleRoll() {
             if (gameState === 'idle') {
                 let remaining = diceArray.filter(d => !d.isExtracted).length;
                 if (remaining === 0) {
+                    motionRolling = false;
                     if (typeof syncRoom !== 'undefined' && syncRoom && currentMode !== 'bowl') {
                         if (typeof checkWin === 'function') checkWin();
                         return;
@@ -849,6 +886,42 @@ partyGoBtn.onclick=()=>{if(!partyCurrent)return;const id=partyCurrent[0];if(id==
             }
         }
 
+        // 搖骰按鈕：短按＝開始/停止切換；長壓（>350ms）＝壓著搖、放開停。按下先震一下確認有按到。
+        (function bindShakeBtn() {
+            const btn = document.getElementById('shake-btn');
+            if (!btn) return;
+            let pressAt = 0, holdStarted = false, suppressClickUntil = 0;
+            btn.addEventListener('pointerdown', () => {
+                pressAt = Date.now();
+                holdStarted = false;
+                buzz(60);
+                if (gameState === 'idle') {
+                    holdStarted = true;
+                    motionRolling = false;
+                    toggleRoll(); // 先開始轉，短按放開就繼續轉（切換模式）
+                }
+            });
+            const release = () => {
+                if (!pressAt) return;
+                const held = Date.now() - pressAt;
+                pressAt = 0;
+                if (holdStarted && held > 350 && gameState === 'rolling') {
+                    suppressClickUntil = Date.now() + 400;
+                    stopRolling(); // 長壓放開＝停止
+                } else if (!holdStarted && gameState === 'rolling') {
+                    suppressClickUntil = Date.now() + 400;
+                    stopRolling(); // 轉動中按一下＝停止
+                }
+                holdStarted = false;
+            };
+            btn.addEventListener('pointerup', release);
+            btn.addEventListener('pointercancel', release);
+            btn.addEventListener('click', () => {
+                if (Date.now() < suppressClickUntil) return;
+                // pointerdown 已處理開始/停止；click 不再重複觸發，避免開了又關
+            });
+        })();
+
         function startRolling() {
             initAudio();
             if (!applyingRemote) syncSend({game:'rollStart', mode:currentMode, count:diceArray.filter(d=>!d.isExtracted).length});
@@ -856,8 +929,12 @@ partyGoBtn.onclick=()=>{if(!partyCurrent)return;const id=partyCurrent[0];if(id==
             cupState = 'closed'; 
             document.getElementById('extract-ui').style.display = 'none'; 
             document.getElementById('shake-btn').innerText = "🛑 停止";
-            document.getElementById('debug-log').innerText = "瘋狂搖晃中... (請按停止)";
-            if(navigator.vibrate) navigator.vibrate(50); 
+            document.getElementById('debug-log').innerText = motionRolling
+                ? "搖晃中... 停下來就自動停止" : "瘋狂搖晃中... (請按停止)";
+            localRoll = !applyingRemote;
+            if (motionRolling && Date.now() - lastShakeAt > 800) motionRolling = false;
+            rollStartedAt = Date.now();
+            if (localRoll) startRollBuzz();
 
             diceArray.forEach(dice => {
                 if(!dice.isExtracted) {
@@ -881,7 +958,9 @@ partyGoBtn.onclick=()=>{if(!partyCurrent)return;const id=partyCurrent[0];if(id==
             gameState = 'stopping';
             const shakeBtn = document.getElementById('shake-btn');
             shakeBtn.innerText = "⏳ 結算中..."; shakeBtn.disabled = true;
-            if(navigator.vibrate) navigator.vibrate([80, 50]); 
+            stopRollBuzz();
+            motionRolling = false;
+            if (localRoll) buzz([150, 60, 250]);
 
             const rotations = {
                 1: {x: 0, z: Math.PI/2},   2: {x: 0, z: -Math.PI/2},  
@@ -1010,7 +1089,7 @@ partyGoBtn.onclick=()=>{if(!partyCurrent)return;const id=partyCurrent[0];if(id==
                         dice.mesh.position.z = dice.basePos.z + (Math.random() - 0.5) * limit;
                         dice.mesh.position.y = 0.75 + Math.random() * 2.5;
 
-                        if (Math.random() < 0.1) { playClackSound(); if(navigator.vibrate) navigator.vibrate(10); }
+                        if (Math.random() < 0.1) playClackSound(); // 震動改由節奏計時器負責
                     }
                 });
 
@@ -1028,7 +1107,7 @@ partyGoBtn.onclick=()=>{if(!partyCurrent)return;const id=partyCurrent[0];if(id==
                         
                         if (t >= 1) {
                             t = 1; dice.isStopped = true;
-                            if(gameState === 'stopping') { playClackSound(); if(navigator.vibrate) navigator.vibrate(20); }
+                            if(gameState === 'stopping') playClackSound();
                         } else {
                             allStopped = false;
                         }
@@ -1049,6 +1128,7 @@ partyGoBtn.onclick=()=>{if(!partyCurrent)return;const id=partyCurrent[0];if(id==
 
                 if (gameState === 'stopping' && allStopped) {
                     gameState = 'idle';
+                    if (localRoll) { buzz(140); localRoll = false; }
                     let shakeBtn = document.getElementById('shake-btn');
                     shakeBtn.innerText = "⚡ 搖骰"; shakeBtn.disabled = false;
                     document.getElementById('debug-log').innerText = "已就緒";
@@ -1081,7 +1161,7 @@ partyGoBtn.onclick=()=>{if(!partyCurrent)return;const id=partyCurrent[0];if(id==
 
         // ===== 👥 連線同步（MQTT 公共 broker，免註冊；沿用派對小遊戲方式）=====
         const SYNC_BROKER = "wss://broker.emqx.io:8084/mqtt";
-        const APP_VERSION='v20261230-party5';
+        const APP_VERSION='v20261230-party6';
         let syncClient=null, syncRoom="", syncId="p"+Math.random().toString(36).slice(2,10);
         let syncMembers=new Map(), syncSeen=new Set(), syncHeartbeat=null, syncPrune=null;
         let applyingRemote=false, syncJoinedAt=0;
