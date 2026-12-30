@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta http-equiv="Pragma" content="no-cache">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <title>🍻 派對骰子中心・合併版</title>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/geometries/RoundedBoxGeometry.js"></script>
@@ -13,7 +13,7 @@
     <style>
         body {
             margin: 0; padding: 0; background-color: #0d0d0d; color: #fff;
-            font-family: 'Helvetica Neue', Arial, sans-serif; overflow: hidden; height: 100vh;
+            font-family: 'Helvetica Neue', Arial, sans-serif; overflow: hidden; height: 100vh; height: 100dvh;
             display: flex; flex-direction: column; align-items: center;
             user-select: none; -webkit-user-select: none;
         }
@@ -64,12 +64,12 @@
         #menu-screen {
             position: absolute; top: 0; left: 0; width: 100%; height: 100%;
             background: radial-gradient(circle at center, #2c3e50, #000000); z-index: 100;
-            display: flex; flex-direction: column; justify-content: center; align-items: center;
+            display: flex; flex-direction: column; justify-content: flex-start; align-items: center;
         }
         .menu-box {
             background: rgba(255, 255, 255, 0.1); padding: 30px; border-radius: 15px;
             backdrop-filter: blur(10px); border: 1px solid rgba(255,255,255,0.2);
-            text-align: center; width: 85%; max-width: 350px;
+            text-align: center; width: 85%; max-width: 350px; box-sizing: border-box; flex-shrink: 0; margin: auto 0;
         }
         .menu-box h1 { margin-top: 0; color: #f1c40f; font-size: 1.8rem; }
         .setting-group { margin: 15px 0; text-align: left; }
@@ -102,7 +102,7 @@
         #qr-overlay { position:fixed; inset:0; z-index:400; display:none; background:rgba(0,0,0,.85);
             flex-direction:column; justify-content:center; align-items:center; gap:14px; }
         #qr-overlay .qr-big { background:#fff; padding:14px; border-radius:14px; }
-        #menu-screen { overflow-y:auto; padding:20px 0; box-sizing:border-box; }
+        #menu-screen { overflow-y:auto; -webkit-overflow-scrolling:touch; padding:calc(20px + env(safe-area-inset-top)) 0 calc(28px + env(safe-area-inset-bottom)); box-sizing:border-box; }
         #signature { position: fixed; bottom: 10px; right: 15px; color: rgba(255, 255, 255, 0.3); font-size: 0.85rem; letter-spacing: 1.5px; z-index: 1000; pointer-events: none; }
         #scoreboard { position:fixed; top:10px; left:10px; z-index:200; display:none;
             background:rgba(0,0,0,.65); padding:8px 14px; border-radius:14px; font-size:.95rem;
@@ -120,7 +120,7 @@
     <div id="menu-screen">
         <div class="menu-box">
             <h1>🍻 派對骰子中心</h1>
-            <div id="app-version" style="opacity:.65;font-size:.85rem;margin-top:-6px;">版本 v20261230-party1（18D＋派對小遊戲合併版）</div>
+            <div id="app-version" style="opacity:.65;font-size:.85rem;margin-top:-6px;">版本 v20261230-party2（18D＋派對小遊戲合併版）</div>
             
             <div class="setting-group">
                 <label>選擇遊戲模式：</label>
@@ -266,7 +266,7 @@ document.getElementById('party-go').onclick=()=>{if(!partyCurrent)return;const i
         <div class="qr-big" id="qr-overlay-code"></div>
         <div>朋友掃 QR Code 加入同一房（點任意處關閉）</div>
     </div>
-    <div id="signature">蔡肯特製作 · v20261230-party1</div>
+    <div id="signature">蔡肯特製作 · v20261230-party2</div>
 
     <script>
         const THEME = {
@@ -788,7 +788,7 @@ document.getElementById('party-go').onclick=()=>{if(!partyCurrent)return;const i
 
         // ===== 👥 連線同步（MQTT 公共 broker，免註冊；沿用派對小遊戲方式）=====
         const SYNC_BROKER = "wss://broker.emqx.io:8084/mqtt";
-        const APP_VERSION='v20261230-party1';
+        const APP_VERSION='v20261230-party2';
         let syncClient=null, syncRoom="", syncId="p"+Math.random().toString(36).slice(2,10);
         let syncMembers=new Map(), syncSeen=new Set(), syncHeartbeat=null, syncPrune=null;
         let applyingRemote=false, syncJoinedAt=0;
